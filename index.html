@@ -4,6 +4,9 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>JARVIS AI</title>
+<meta name="description" content="JARVIS — Advanced AI Operating System. Chat, Code, Analyze and Control with your personal AI."/>
+<meta name="theme-color" content="#00e5ff"/>
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
@@ -13,6 +16,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
 <link rel="stylesheet" href="styles.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@9.4.3/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
@@ -104,10 +109,6 @@
     <div class="nav-item" data-view="split"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1"/><rect x="13" y="3" width="8" height="18" rx="1"/></svg>Split</div>
     <div class="nav-item" data-view="plugins"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>Plugins</div>
     <div class="nav-item" data-view="settings"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</div>
-    <div class="nav-logout" id="logout-btn">
-      <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-      Logout
-    </div>
   </nav>
   <div class="nav-section"><span style="letter-spacing:2px;font-size:10px;">HISTORY</span><span class="nav-sec-btn" onclick="exportChat('md')">⬇ Export</span></div>
   <div id="hist-search-wrap"><input id="hist-search" type="text" placeholder="🔍 Search..." oninput="renderHistory(this.value)"/></div>
@@ -116,19 +117,10 @@
     <div class="hud-title"><span>ACTIVE TASKS</span><span onclick="addTask()" style="cursor:pointer;color:var(--ac);">+ ADD</span></div>
     <div id="hud-tasks"></div>
   </div>
-  <div id="sys-bars">
-    <div class="jarvis-core-header">
-      <span class="jarvis-core-title">JARVIS CORE</span>
-      <span class="jarvis-core-version">v7.2.1</span>
-    </div>
-    <div class="sbar-row"><span class="sbar-lbl">CPU</span><div class="sbar-track"><div class="sbar-fill" id="b-cpu" style="width:23%;background:#00e5c8;"></div></div><span class="sbar-val" id="bv-cpu" style="color:#00e5c8;">23%</span></div>
-    <div class="sbar-row"><span class="sbar-lbl">RAM</span><div class="sbar-track"><div class="sbar-fill" id="b-ram" style="width:45%;background:#00b8ff;"></div></div><span class="sbar-val" id="bv-ram" style="color:#00b8ff;">45%</span></div>
-    <div class="sbar-row"><span class="sbar-lbl">DISK</span><div class="sbar-track"><div class="sbar-fill" id="b-disk" style="width:67%;background:#00e5c8;"></div></div><span class="sbar-val" id="bv-disk" style="color:#00e5c8;">67%</span></div>
-    <div class="sbar-row"><span class="sbar-lbl">BAT</span><div class="sbar-track"><div class="sbar-fill" id="b-bat" style="width:100%;background:#ffcc44;"></div></div><span class="sbar-val" id="bv-bat" style="color:#ffcc44;">100%</span></div>
-    <div class="core-status-row">
-      <div class="core-led"></div>
-      <span class="core-status-text">All Systems Operational</span>
-    </div>
+
+  <div class="nav-logout" id="logout-btn" style="margin: auto 12px 10px; justify-content: center; background: rgba(255,77,77,0.05); border: 1px solid rgba(255,77,77,0.1);">
+    <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    Logout
   </div>
   <div id="powered">Powered by Cyber Lord</div>
 </div>
@@ -231,6 +223,7 @@
             <label class="tog-sw" style="transform:scale(.7);"><input type="checkbox" id="agent-tog" onchange="toggleAgent()"/><span class="tog-track"></span></label>
           </div>
           <button class="icon-btn" onclick="toggleChatSearch()" title="Search (Ctrl+F)"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+          <button class="exp-btn" onclick="shareChat()" title="Share">🔗 Share</button>
           <button class="exp-btn" onclick="exportChat('txt')">.TXT</button>
           <button class="exp-btn" onclick="exportChat('md')">.MD</button>
         </div>
@@ -427,6 +420,23 @@
     <!-- SETTINGS -->
     <div id="view-settings" class="panel-view" style="display:none;">
       <div class="panel-title">Settings</div>
+      
+      <!-- Moved from sidebar: JARVIS CORE System Stats -->
+      <div class="panel-card" id="sys-bars">
+        <div class="jarvis-core-header" style="margin-bottom:12px;">
+          <span class="jarvis-core-title" style="font-size:14px;">JARVIS CORE</span>
+          <span class="jarvis-core-version">v7.2.1</span>
+        </div>
+        <div class="sbar-row"><span class="sbar-lbl">CPU</span><div class="sbar-track"><div class="sbar-fill" id="stat-cpu-bar" style="width:23%;background:#00e5c8;"></div></div><span class="sbar-val" id="stat-cpu-text" style="color:#00e5c8;">23%</span></div>
+        <div class="sbar-row"><span class="sbar-lbl">RAM</span><div class="sbar-track"><div class="sbar-fill" id="stat-ram-bar" style="width:45%;background:#00b8ff;"></div></div><span class="sbar-val" id="stat-ram-text" style="color:#00b8ff;">45%</span></div>
+        <div class="sbar-row"><span class="sbar-lbl">DISK</span><div class="sbar-track"><div class="sbar-fill" id="stat-disk-bar" style="width:67%;background:#00e5c8;"></div></div><span class="sbar-val" id="stat-disk-text" style="color:#00e5c8;">67%</span></div>
+        <div class="sbar-row"><span class="sbar-lbl">BAT</span><div class="sbar-track"><div class="sbar-fill" id="b-bat" style="width:100%;background:#ffcc44;"></div></div><span class="sbar-val" id="bv-bat" style="color:#ffcc44;">100%</span></div>
+        <div class="core-status-row" style="margin-top:12px;">
+          <div class="core-led"></div>
+          <span class="core-status-text">All Systems Operational</span>
+        </div>
+      </div>
+
       <div class="panel-card">
         <div class="s-sect">API Configuration</div>
         <div class="s-lbl">Google AI Studio API Key</div>
@@ -523,6 +533,38 @@
   </div>
 </div>
 
-<script src="app.js"></script>
+<!-- CANVAS MODE OVERLAY -->
+<div id="canvas-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,5,14,0.97);backdrop-filter:blur(24px);flex-direction:column;">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid rgba(0,229,255,0.12);flex-shrink:0;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div style="width:10px;height:10px;border-radius:50%;background:var(--ac);box-shadow:0 0 10px var(--ac);"></div>
+      <span style="font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700;color:var(--ac);letter-spacing:3px;">CANVAS MODE</span>
+      <span id="canvas-lang-badge" style="font-size:10px;letter-spacing:2px;color:#5a8a9a;text-transform:uppercase;"></span>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="term-btn" onclick="copyCanvas()">📋 Copy</button>
+      <button class="term-btn" onclick="downloadCanvas()">⬇ Download</button>
+      <button class="term-btn" style="color:#ff4466;border-color:#ff446633;" onclick="closeCanvas()">✕ Close</button>
+    </div>
+  </div>
+  <div id="canvas-monaco" style="flex:1;min-height:0;"></div>
+</div>
+
+<!-- SHARE OVERLAY -->
+<div id="share-overlay" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(2,5,14,0.85);backdrop-filter:blur(16px);align-items:center;justify-content:center;">
+  <div style="background:rgba(4,10,22,0.98);border:1px solid rgba(0,229,255,0.2);border-radius:16px;padding:28px;width:420px;max-width:90vw;box-shadow:0 0 60px rgba(0,229,255,0.08);">
+    <div style="font-family:'Orbitron',sans-serif;font-size:14px;color:var(--ac);letter-spacing:3px;margin-bottom:6px;">🔗 SHARE CHAT</div>
+    <div style="font-size:12px;color:#5a8a9a;margin-bottom:18px;">Generate a public read-only link to this conversation.</div>
+    <div id="share-link-box" style="display:none;margin-bottom:14px;">
+      <input id="share-link-inp" type="text" readonly style="width:100%;background:#0a1828;border:1px solid rgba(0,229,255,0.2);border-radius:8px;padding:10px 12px;color:var(--ac);font-size:12px;font-family:monospace;outline:none;"/>
+    </div>
+    <div id="share-status" style="font-size:12px;color:#5a8a9a;min-height:18px;margin-bottom:14px;"></div>
+    <div style="display:flex;gap:8px;">
+      <button id="share-gen-btn" class="c-btn" style="flex:1;" onclick="generateShareLink()">Generate Link</button>
+      <button class="c-btn sec" onclick="closeShareOverlay()">Cancel</button>
+    </div>
+  </div>
+</div>
+<script src="app.js?v=3"></script>
 </body>
 </html>

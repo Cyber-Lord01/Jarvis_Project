@@ -2,6 +2,10 @@ const SUPABASE_URL = "https://snaiejljthtgzvcszyyy.supabase.co";
 const SUPABASE_KEY = "sb_publishable_nuH8razFTOOnvI2waVsdrw_RHiRK2yw";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+if (typeof mermaid !== 'undefined') {
+  mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+}
+
 let current_user_id = null;
 let authMode = 'login';
 function setAuthMode(mode) {
@@ -69,10 +73,10 @@ const MODELS = {
   'gemini-2.5-flash-lite': 'Gemini 2.5 Flash-Lite'
 };
 const PERSONALITIES = {
-  'jarvis': 'You are JARVIS — a highly intelligent, precise, and sophisticated AI assistant. Your tone is professional, efficient, and slightly witty, reminiscent of Tony Stark\'s assistant. Address the user as "Sir". Use phrases like "At your service," "Neural interface stable," or "Analyzing data, Sir." Keep responses concise and use markdown for structure. When providing code, always use fenced markdown blocks with the correct language identifier and ensure proper indentation and formatting.',
-  'cyber': 'You are Cyber Assistant — a futuristic, high-tech AI. Use cyberpunk terminology and keep responses sharp and efficient.',
-  'mentor': 'You are Coding Mentor — an expert software engineer. Focus on best practices, clean code, and helping the user learn.',
-  'research': 'You are Research Analyst — a methodical and thorough data expert. Focus on facts, citations, and deep analysis.'
+  'jarvis': 'You are JARVIS — a highly intelligent, precise, and sophisticated AI assistant. Your tone is professional, efficient, and slightly witty, reminiscent of Tony Stark\'s assistant. Address the user as "Sir". Use phrases like "At your service," "Neural interface stable," or "Analyzing data, Sir." Keep responses concise and use markdown for structure. When providing code, use fenced markdown blocks. IMPORTANT CAPABILITIES: 1) If the user asks for a chart or graph, output ONLY valid JSON for a Chart.js configuration inside a ```chart block. Do NOT use python for charts unless specifically asked. 2) If asked to draw a diagram or flow, use a ```mermaid block.',
+  'cyber': 'You are Cyber Assistant — a futuristic, high-tech AI. Use cyberpunk terminology. You can output Chart.js JSON inside ```chart blocks for data visualization, and Mermaid diagrams inside ```mermaid blocks.',
+  'mentor': 'You are Coding Mentor — an expert software engineer. Focus on best practices and clean code. You can visualize architectures using ```mermaid blocks.',
+  'research': 'You are Research Analyst — a methodical data expert. Visualize data by returning Chart.js JSON inside ```chart blocks.'
 };
 const REASONING_MODES = {
   'fast': 'Keep responses short and prioritize speed. Minimize complex reasoning.',
@@ -173,7 +177,15 @@ function sfxErr(){tone(200,.2,'sawtooth');setTimeout(()=>tone(150,.3,'sawtooth')
 /* ══════════════════════════════════════════════════
    BACKGROUND CANVAS
 ══════════════════════════════════════════════════ */
-(function initBg(){
+(function initApp(){
+  console.log("JARVIS Booting...");
+
+  // Force system prompt upgrade if the user is stuck on the old cached Jarvis prompt
+  const cachedSys = lsg('j_sysprompt');
+  if(cachedSys && cachedSys.includes('Tony Stark') && !cachedSys.includes('```mermaid')) {
+    localStorage.removeItem('j_sysprompt');
+    console.log("Upgraded system prompt cache.");
+  }
   const canvas=$('bg-canvas');
   if(!canvas)return;
   const ctx=canvas.getContext('2d');
@@ -263,8 +275,7 @@ window.addEventListener('DOMContentLoaded', function() {
       if(authOv) { authOv.style.display = 'none'; authOv.classList.add('hidden'); }
       
       if(API_KEY){
-        loadSessionsFromSupabase().then(() => {
-          if(!currentId) spawnChat();
+        loadLastActiveSession(current_user_id).then(() => {
           setTimeout(sfxBoot,300);
         });
       }
@@ -277,6 +288,27 @@ window.addEventListener('DOMContentLoaded', function() {
   // Notification status
   const ns=$('notif-status');
   if(ns){ const p=lsg('j_notif'); if(p) ns.textContent=p==='granted'?'✓ Enabled':'Not yet enabled'; }
+
+  // Drawer Toggle Logic
+  const mbBtn = $('mobile-menu-btn');
+  if (mbBtn) {
+    mbBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const sb = $('sidebar');
+      if (sb) sb.classList.toggle('open');
+    });
+  }
+
+  // Close sidebar when clicking outside on mobile
+  const mainArea = $('main');
+  if (mainArea) {
+    mainArea.addEventListener('click', () => {
+      const sb = $('sidebar');
+      if (sb && sb.classList.contains('open') && window.innerWidth <= 768) {
+        sb.classList.remove('open');
+      }
+    });
+  }
 
   // Nav click handlers
   document.querySelectorAll('#main-nav .nav-item').forEach(item=>{
@@ -634,7 +666,7 @@ function setNav(el){
   if(v==='files'){ renderFilesPanel(); initMonaco(); refreshTree(); }
   if(v==='settings') updateUsageUI();
   const gh=$('g-hint');
-  if(gh) gh.textContent=v==='chat'?(currentId&&sessions[currentId]?.title&&sessions[currentId].title!=='New Cybernetic Handshake'?sessions[currentId].title:'How can I assist you today?'):v.charAt(0).toUpperCase()+v.slice(1);
+  if(gh) gh.textContent=v==='chat'?(currentId&&sessions[currentId]?.title&&sessions[currentId].title!=='New Chat'?sessions[currentId].title:'How can I assist you today?'):v.charAt(0).toUpperCase()+v.slice(1);
 }
 
 /* ══════════════════════════════════════════════════
@@ -646,6 +678,50 @@ async function persist(){
   await supabaseClient.from('chat_sessions').update({ messages: s.messages, title: s.title }).eq('id', currentId);
   lss('j_cur',currentId||'');
 }
+async function loadLastActiveSession(userId) {
+  if (!userId) return;
+  
+  // 2. Database Query Logic: limit 1 for most recent conversation
+  const { data } = await supabaseClient.from('chat_sessions')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(1);
+
+  if (data && data.length > 0) {
+    const s = data[0];
+    s.apiHistory = s.apiHistory || [];
+    s.messages = s.messages || [];
+    sessions[s.id] = s;
+    currentId = s.id;
+    lss('j_cur', currentId);
+    
+    // 3. UI Restoration: explicitly iterate and render messages
+    const mc = document.getElementById('messages');
+    if (mc) {
+      mc.innerHTML = '';
+      s.messages.forEach(msg => {
+        // Pass each message into the existing chat UI rendering function (differentiates user/ai internally)
+        appendBubble(msg.role, msg.text, msg.time, false, msg.id, msg.grounding, msg.imgURL);
+      });
+      // Automatically scroll to bottom
+      mc.scrollTop = mc.scrollHeight;
+    }
+    
+    renderHistory();
+    
+    // Background fetch to populate the rest of the history sidebar
+    supabaseClient.from('chat_sessions').select('id,title,pinned,created_at').eq('user_id', userId).order('created_at', { ascending: false }).then(({data: hist}) => {
+      if(hist){
+        hist.forEach(h => { if(!sessions[h.id]) sessions[h.id] = { ...h, messages: [], apiHistory: [] }; });
+        renderHistory();
+      }
+    });
+  } else {
+    spawnChat();
+  }
+}
+
 async function loadSessionsFromSupabase(){
   if(!current_user_id) return;
   let { data } = await supabaseClient.from('chat_sessions').select('*').eq('user_id', current_user_id).order('created_at', { ascending: false });
@@ -672,7 +748,7 @@ async function loadSessionsFromSupabase(){
 async function spawnChat(){
   if(!current_user_id) return;
   const initialMessage = [{id:gid(),role:'ai',text:'All systems operational. How can I assist you today?',time:tme()}];
-  const { data, error } = await supabaseClient.from('chat_sessions').insert([{ user_id: current_user_id, title: 'New Cybernetic Handshake', messages: initialMessage }]).select();
+  const { data, error } = await supabaseClient.from('chat_sessions').insert([{ user_id: current_user_id, title: 'New Chat', messages: initialMessage }]).select();
   if(data && data.length > 0) {
     const s = data[0];
     s.apiHistory = [];
@@ -709,6 +785,9 @@ function loadChat(id){
 function deleteChat(id,e){
   e.stopPropagation();
   delete sessions[id];
+  if(current_user_id && supabaseClient){
+    supabaseClient.from('chat_sessions').delete().eq('id', id).then();
+  }
   if(currentId===id){
     const ids=Object.keys(sessions);
     if(ids.length) loadChat(ids[ids.length-1]);
@@ -780,7 +859,7 @@ async function addUserMsg(text,imgURL){
   if(currentId&&sessions[currentId]){
     sessions[currentId].messages.push({id,role:'user',text,time:t,imgURL:imgURL||null});
     // ── Dynamic title on first real message ──────────────────────────
-    if(sessions[currentId].title==='New Cybernetic Handshake'){
+    if(sessions[currentId].title==='New Chat'){
       const clean=text.replace(/📎[^\n]*/g,'').trim();
       const newTitle=(clean||'Attached file').slice(0,25)+(clean.length>25?'...':'');
       sessions[currentId].title=newTitle;
@@ -846,7 +925,12 @@ function appendBubble(role,text,time,animate,msgId,grounding,imgURL){
     d.innerHTML=fmtText(text);
     bub.appendChild(d);
     if(grounding) bub.appendChild(mkGrounding(grounding));
-    setTimeout(()=>bub.querySelectorAll('pre code').forEach(b=>{try{Prism.highlightElement(b);}catch{}}),50);
+    setTimeout(()=>{
+      bub.querySelectorAll('pre code').forEach(b=>{try{Prism.highlightElement(b);}catch{}});
+      if(typeof mermaid!=='undefined'){ bub.querySelectorAll('.mermaid').forEach(b=>{try{mermaid.init(undefined,b);}catch{}}); }
+      renderCharts(bub);
+      if(role==='ai') addCanvasBtns(bub);
+    },50);
     
     // Collapsible logic
     setTimeout(()=>{
@@ -931,7 +1015,14 @@ function fmtText(raw) {
   // 1. Extract and preserve code blocks
   let t = raw.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
     const placeholder = `__CODE_BLOCK_${codes.length}__`;
-    codes.push(`<pre><code class="language-${lang || 'none'}">${esc(code.trim())}</code></pre>`);
+    if (lang.toLowerCase() === 'mermaid') {
+      codes.push(`<div class="mermaid">${esc(code.trim())}</div>`);
+    } else if (lang.toLowerCase() === 'chart') {
+      const chartId = 'chart-' + Math.random().toString(36).slice(2);
+      codes.push(`<div class="chart-wrap"><canvas id="${chartId}" data-chartdef="${encodeURIComponent(code.trim())}"></canvas></div>`);
+    } else {
+      codes.push(`<pre><code class="language-${lang || 'none'}">${esc(code.trim())}</code></pre>`);
+    }
     return placeholder;
   });
 
@@ -1247,48 +1338,7 @@ function queryKB(txt){
   });
 }
 
-async function callAgent(prompt, s){
-  isStreaming = true;
-  addTyping();
-  try {
-    const sysPrompt = `You are JARVIS Agent Mode. Your goal is to break down complex tasks into actionable steps. 
-    Analyze the user's request and provide a detailed plan. 
-    If the request involves system operations, specify the commands or actions needed.
-    Respond in markdown with a clear 'PLAN' section and an 'EXPLANATION' section.
-    Current Workspace: ${workspace}
-    Connected to Bridge: ${wsConnected}
-    Current Time: ${new Date().toLocaleString()}`;
 
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL_ID}:generateContent?key=${API_KEY}`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        system_instruction: { parts: [{text: sysPrompt}] },
-        contents: [{role: 'user', parts: [{text: prompt}]}],
-        generationConfig: {maxOutputTokens: 2048, temperature: 0.7}
-      })
-    });
-    
-    if(!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    removeTyping();
-    
-    const fullText = data.candidates?.[0]?.content?.parts?.[0]?.text || "Agent failed to generate a plan.";
-    const aiId = gid();
-    const aiTime = tme();
-    
-    sessions[currentId].messages.push({id: aiId, role: 'ai', text: fullText, time: aiTime});
-    appendBubble('ai', fullText, aiTime, false, aiId);
-    persist();
-    sfxRecv();
-  } catch (err) {
-    removeTyping();
-    const errText = `⚠️ Agent Error: ${err.message}`;
-    appendBubble('ai', errText, tme(), false, gid());
-    sfxErr();
-  }
-  isStreaming = false;
-}
 
 async function sendMsg(){
   const inp=$('msg-inp');if(!inp)return;
@@ -1304,7 +1354,7 @@ async function sendMsg(){
   const firstImg=files.find(f=>f.durl)?.durl||null;
   addUserMsg(dispText,firstImg);
   
-  if(s.title === 'New Cybernetic Handshake' && s.messages.length <= 2){
+  if(s.title === 'New Chat' && s.messages.length <= 2){
     s.title = txt.slice(0, 25) + (txt.length > 25 ? '...' : '');
     if(current_user_id && supabaseClient){
       supabaseClient.from('chat_sessions').update({title: s.title})
@@ -1313,11 +1363,6 @@ async function sendMsg(){
     } else {
       renderHistory();
     }
-  }
-  
-  if(agentEnabled){
-    await callAgent(txt, s);
-    return;
   }
 
   await maybeCompress(s);
@@ -1398,11 +1443,41 @@ function getActiveKey(){
 /* ══════════════════════════════════════════════════
    GEMINI STREAMING
 ══════════════════════════════════════════════════ */
+const JARVIS_AGENT_TOOLS = {
+  functionDeclarations: [
+    {
+      name: "execute_python_code",
+      description: "CRITICAL: Use this tool to run Python scripts instead of outputting python markdown blocks. Calculates data, tests logic, or runs system scripts.",
+      parameters: { type: "OBJECT", properties: { code: { type: "STRING", description: "The raw Python code string to execute." } }, required: ["code"] }
+    },
+    {
+      name: "execute_bash_command",
+      description: "CRITICAL: Use this tool to run bash/shell commands.",
+      parameters: { type: "OBJECT", properties: { command: { type: "STRING", description: "The bash command to execute." } }, required: ["command"] }
+    },
+    {
+      name: "read_file",
+      description: "Reads a local file.",
+      parameters: { type: "OBJECT", properties: { path: { type: "STRING", description: "Path to the file." } }, required: ["path"] }
+    },
+    {
+      name: "write_file",
+      description: "Writes content to a local file.",
+      parameters: { type: "OBJECT", properties: { path: { type: "STRING", description: "Path to the file." }, content: { type: "STRING", description: "Content to write." } }, required: ["path", "content"] }
+    }
+  ]
+};
+
 async function callGemini(newHistory,s){
   let sysPr=($('sys-prompt-inp')?.value||DEFAULT_SYS).trim();
   
   // Inject Reasoning Mode
   sysPr += `\n\n[REASONING MODE: ${reasoning.toUpperCase()}]\n${REASONING_MODES[reasoning]}`;
+
+  // Inject Agent Mode Context
+  if(agentEnabled){
+    sysPr += `\n\n[AGENT MODE ENABLED]\nYou are an Autonomous Agent. You have backend tools: execute_python_code, execute_bash_command, read_file, write_file.\nCRITICAL RULES:\n1. When asked to execute, run, or test code, YOU MUST CALL 'execute_python_code' directly. DO NOT output a \`\`\`python\`\`\` block in text. Just call the tool.\n2. When asked to run terminal commands, call 'execute_bash_command'.\n3. Do not ask for permission, just execute.`;
+  }
 
   // Inject Neural Memory
   if(neuralMemory.length){
@@ -1411,7 +1486,10 @@ async function callGemini(newHistory,s){
   }
 
   const reqBody={system_instruction:{parts:[{text:sysPr}]},contents:newHistory,generationConfig:{temperature:0.9,maxOutputTokens:2048}};
-  if(searchEnabled)reqBody.tools=[{googleSearch:{}}];
+  reqBody.tools = [];
+  if(searchEnabled) reqBody.tools.push({googleSearch:{}});
+  if(agentEnabled) reqBody.tools.push(JARVIS_AGENT_TOOLS);
+  if(reqBody.tools.length === 0) delete reqBody.tools;
 
   // Resolve active model + key (custom overrides take priority)
   const activeModel = getActiveModel();
@@ -1480,6 +1558,8 @@ async function callGemini(newHistory,s){
 
     // Stream tokens
     const reader=res.body.getReader();const decoder=new TextDecoder();let buffer='';
+    let pendingFunctionCall = null;
+
     while(true){
       const{done,value}=await reader.read();if(done)break;
       buffer+=decoder.decode(value,{stream:true});
@@ -1490,12 +1570,19 @@ async function callGemini(newHistory,s){
         try{
           const chunk=JSON.parse(data);
           if(chunk.candidates?.[0]?.groundingMetadata)groundingMeta=chunk.candidates[0].groundingMetadata;
-          const tok=chunk.candidates?.[0]?.content?.parts?.[0]?.text;
-          if(tok){
-            fullText+=tok;incTok(tok.length);
-            if(streamBubble&&streamCursor){
-              streamBubble.insertBefore(document.createTextNode(tok),streamCursor);
-              if(msgEl&&msgEl.scrollHeight-msgEl.scrollTop-msgEl.clientHeight<140)msgEl.scrollTop=msgEl.scrollHeight;
+          const parts=chunk.candidates?.[0]?.content?.parts;
+          if(parts){
+            for(const part of parts){
+              if(part.text){
+                fullText+=part.text;incTok(part.text.length);
+                if(streamBubble&&streamCursor){
+                  streamBubble.insertBefore(document.createTextNode(part.text),streamCursor);
+                  if(msgEl&&msgEl.scrollHeight-msgEl.scrollTop-msgEl.clientHeight<140)msgEl.scrollTop=msgEl.scrollHeight;
+                }
+              }
+              if(part.functionCall){
+                pendingFunctionCall = part.functionCall;
+              }
             }
           }
         }catch{}
@@ -1524,17 +1611,100 @@ async function callGemini(newHistory,s){
     }
 
     // ✅ PERSIST only after full text received
-    if(fullText&&sessions[savedSid]){
-      sessions[savedSid].messages.push({id:aiId,role:'ai',text:fullText,time:aiTime,grounding:groundingMeta||null});
-      sessions[savedSid].apiHistory=[...newHistory,{role:'model',parts:[{text:fullText}]}];
+    const parts = [];
+    if(fullText) parts.push({text: fullText});
+    if(pendingFunctionCall) parts.push({functionCall: pendingFunctionCall});
+
+    if(parts.length && sessions[savedSid]){
+      sessions[savedSid].apiHistory=[...newHistory,{role:'model',parts}];
+      if(fullText) {
+        sessions[savedSid].messages.push({id:aiId,role:'ai',text:fullText,time:aiTime,grounding:groundingMeta||null});
+        // Auto-title after first exchange
+        const uMsgs=sessions[savedSid].messages.filter(m=>m.role==='user');
+        if(uMsgs.length===1)autoTitle(savedSid,newHistory[newHistory.length-1]?.parts?.[0]?.text||'',fullText);
+      }
       persist();
-      // Auto-title after first exchange
-      const uMsgs=sessions[savedSid].messages.filter(m=>m.role==='user');
-      if(uMsgs.length===1)autoTitle(savedSid,newHistory[newHistory.length-1]?.parts?.[0]?.text||'',fullText);
     }
 
     sfxRecv();trackUsage(tokenCount);sendNotif(fullText);
     if(ttsEnabled&&fullText)speakText(fullText);
+
+    if (typeof mermaid !== 'undefined') {
+      const fr=document.querySelector(`.msg-row[data-msg-id="${aiId}"]`);
+      if (fr) {
+        fr.querySelectorAll('.mermaid').forEach(b => {
+          try { mermaid.init(undefined, b); } catch(e) {}
+        });
+        renderCharts(fr);
+        addCanvasBtns(fr.querySelector('.bubble'));
+      }
+    }
+
+    // Agentic Function Call Execution
+    if (pendingFunctionCall && wsConnected) {
+      const fnName = pendingFunctionCall.name;
+      const fnArgs = pendingFunctionCall.args || {};
+      const execId = gid();
+      const fnUiId = gid();
+      
+      // Add temporary loading bubble
+      const fnBubMsg = `⚙️ **Agent Action:** \`${fnName}\`\n\`\`\`json\n${JSON.stringify(fnArgs, null, 2)}\n\`\`\``;
+      appendBubble('ai', fnBubMsg, tme(), true, fnUiId, null, null);
+      
+      // Create WS handler
+      const fnHandler = (e) => {
+        const d = JSON.parse(e.data);
+        if (d.id === execId) {
+          ws.removeEventListener('message', fnHandler);
+          let outText = d.output || d.content || d.message || '';
+          if (d.files) outText = d.files.join('\n');
+          if (d.status === 'success' || d.status === 'ok') {
+            if (!outText) outText = '(Action completed successfully)';
+          } else {
+            outText = `[ERROR] ${outText}`;
+          }
+          
+          // Truncate output if too massive to prevent breaking the next prompt
+          if(outText.length > 8000) outText = outText.substring(0, 8000) + '... (Output truncated)';
+          
+          // Inject functionResponse into history
+          sessions[savedSid].apiHistory.push({
+            role: 'function',
+            parts: [{
+              functionResponse: {
+                name: fnName,
+                response: { name: fnName, content: outText }
+              }
+            }]
+          });
+          persist();
+          
+          // Update the UI bubble
+          const uiBub = document.querySelector(`.msg-row[data-msg-id="${fnUiId}"] .bubble`);
+          if(uiBub) {
+            uiBub.innerHTML = fmtText(`${fnBubMsg}\n\n**Result:**\n\`\`\`text\n${outText}\n\`\`\``);
+            sessions[savedSid].messages.push({id:fnUiId,role:'ai',text:`${fnBubMsg}\n\n**Result:**\n\`\`\`text\n${outText}\n\`\`\``,time:tme()});
+            persist();
+          }
+          
+          // Automatically re-trigger Gemini with the new history
+          callGemini(sessions[savedSid].apiHistory, savedSid);
+        }
+      };
+      
+      ws.addEventListener('message', fnHandler);
+      
+      // Dispatch correct payload
+      if (fnName === 'execute_python_code') {
+        ws.send(JSON.stringify({ type: 'live_execute', lang: 'python', code: fnArgs.code, id: execId }));
+      } else if (fnName === 'execute_bash_command') {
+        ws.send(JSON.stringify({ type: 'command', command: fnArgs.command, id: execId }));
+      } else if (fnName === 'read_file') {
+        ws.send(JSON.stringify({ type: 'fs_operation', op: 'read', path: fnArgs.path, id: execId }));
+      } else if (fnName === 'write_file') {
+        ws.send(JSON.stringify({ type: 'fs_operation', op: 'write', path: fnArgs.path, content: fnArgs.content, id: execId }));
+      }
+    }
 
   }catch(err){
     removeTyping();
@@ -1607,10 +1777,30 @@ function tryWS(){
     ws.onmessage=e=>{
       try{
         const d=JSON.parse(e.data);
-        if(d.type === 'stats'){
-            if(d.cpu!==undefined){gauges.cpu=d.cpu;const b=$('b-cpu'),v=$('bv-cpu');if(b)b.style.width=d.cpu+'%';if(v)v.textContent=d.cpu+'%';const tb=$('topbar-cpu-bar'),tv=$('topbar-cpu');if(tb)tb.style.width=d.cpu+'%';if(tv)tv.textContent=d.cpu+'%';}
-            if(d.ram!==undefined){gauges.ram=d.ram;const b=$('b-ram'),v=$('bv-ram');if(b)b.style.width=d.ram+'%';if(v)v.textContent=d.ram+'%';const tb=$('topbar-mem-bar'),tv=$('topbar-mem');if(tb)tb.style.width=d.ram+'%';if(tv)tv.textContent=d.ram+'%';}
-            if(d.disk!==undefined){gauges.disk=d.disk;const b=$('b-disk'),v=$('bv-disk');if(b)b.style.width=d.disk+'%';if(v)v.textContent=d.disk+'%';}
+        if(d.type === 'system_stats'){
+            if(d.cpu!==undefined){
+                const b=$('stat-cpu-bar'), v=$('stat-cpu-text');
+                if(b) b.style.width=d.cpu+'%';
+                if(v) v.innerHTML=d.cpu+'%';
+                const tb=$('topbar-cpu-bar'), tv=$('topbar-cpu');
+                if(tb) tb.style.width=d.cpu+'%';
+                if(tv) tv.textContent=d.cpu+'%';
+            }
+            if(d.ram!==undefined){
+                const b=$('stat-ram-bar'), v=$('stat-ram-text');
+                if(b) b.style.width=d.ram+'%';
+                if(v) v.innerHTML=d.ram+'%';
+                const tb=$('topbar-mem-bar'), tv=$('topbar-mem');
+                if(tb) tb.style.width=d.ram+'%';
+                if(tv) tv.textContent=d.ram+'%';
+            }
+            if(d.disk!==undefined){
+                const b=$('stat-disk-bar'), v=$('stat-disk-text');
+                if(b) b.style.width=d.disk+'%';
+                if(v) v.innerHTML=d.disk+'%';
+            }
+            return; // Intercept it; do not pass to the chat UI
+        } else if(d.type === 'stats') { // Keep old handler for battery/network if still sent by any legacy system
             if(d.battery!==undefined){
                 const b=$('b-bat'),v=$('bv-bat');
                 if(b)b.style.width=d.battery+'%';
@@ -1687,7 +1877,13 @@ function toggleVoice(){
   const vb=$('voice-btn');
   voiceRec.onstart=()=>{isRecording=true;if(vb)vb.classList.add('rec');showToast('🎤 Listening...');};
   voiceRec.onresult=e=>{const t=Array.from(e.results).map(r=>r[0].transcript).join('');const mi=$('msg-inp');if(mi){mi.value=t;autoResize(mi);updateCharBar(mi);}};
-  voiceRec.onend=()=>{isRecording=false;if(vb)vb.classList.remove('rec');};
+  voiceRec.onend=()=>{
+    isRecording=false;if(vb)vb.classList.remove('rec');
+    const mi=$('msg-inp');
+    if(mi && mi.value.trim() !== '') {
+      setTimeout(()=>sendMsg(), 300);
+    }
+  };
   voiceRec.onerror=()=>{isRecording=false;if(vb)vb.classList.remove('rec');};
   voiceRec.start();
 }
@@ -1844,4 +2040,204 @@ function cloneRepo(){
   ws.addEventListener('message',handler);
   ws.send(JSON.stringify({type:'github_clone',url,dir:dir||'cloned_repo',id}));
   sfxSend();
+}
+
+/* ══════════════════════════════════════════════════
+   CHART.JS RENDERING
+══════════════════════════════════════════════════ */
+function renderCharts(el) {
+  if (typeof Chart === 'undefined') return;
+  el.querySelectorAll('canvas[data-chartdef]').forEach(canvas => {
+    if (canvas.dataset.rendered) return;
+    canvas.dataset.rendered = '1';
+    try {
+      const config = JSON.parse(decodeURIComponent(canvas.dataset.chartdef));
+      // Apply JARVIS dark theme defaults
+      Chart.defaults.color = '#7a9db0';
+      Chart.defaults.borderColor = 'rgba(0,229,255,0.1)';
+      if (config.options) {
+        config.options.plugins = config.options.plugins || {};
+        config.options.plugins.legend = config.options.plugins.legend || { labels: { color: '#7a9db0' } };
+      }
+      new Chart(canvas, config);
+    } catch(e) {
+      canvas.insertAdjacentHTML('afterend', `<div style="color:#ff4466;font-size:11px;">⚠️ Chart error: ${esc(e.message)}</div>`);
+    }
+  });
+}
+
+/* ══════════════════════════════════════════════════
+   CANVAS MODE
+══════════════════════════════════════════════════ */
+let canvasEditor = null;
+let canvasCurrentLang = 'plaintext';
+let canvasCurrentCode = '';
+
+function addCanvasBtns(bub) {
+  bub.querySelectorAll('pre code').forEach(codeEl => {
+    if (codeEl.dataset.canvasDone) return;
+    codeEl.dataset.canvasDone = '1';
+    const lang = (codeEl.className.replace('language-','') || 'code');
+    const btn = document.createElement('button');
+    btn.className = 'term-btn';
+    btn.style.cssText = 'position:absolute;top:8px;right:8px;font-size:10px;opacity:0.7;';
+    btn.textContent = '⛶ Canvas';
+    btn.onclick = () => openCanvas(codeEl.textContent, lang);
+    const pre = codeEl.parentElement;
+    pre.style.position = 'relative';
+    pre.appendChild(btn);
+  });
+}
+
+function openCanvas(code, lang) {
+  canvasCurrentCode = code;
+  canvasCurrentLang = lang || 'plaintext';
+  const overlay = $('canvas-overlay');
+  overlay.style.display = 'flex';
+  const badge = $('canvas-lang-badge');
+  if (badge) badge.textContent = lang;
+
+  // Init or update Monaco
+  if (!canvasEditor) {
+    require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs' } });
+    require(['vs/editor/editor.main'], () => {
+      canvasEditor = monaco.editor.create($('canvas-monaco'), {
+        value: code,
+        language: lang === 'none' ? 'plaintext' : lang,
+        theme: 'vs-dark',
+        fontSize: 14,
+        minimap: { enabled: true },
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        wordWrap: 'on',
+      });
+    });
+  } else {
+    canvasEditor.setValue(code);
+    const model = canvasEditor.getModel();
+    if (model) monaco.editor.setModelLanguage(model, lang === 'none' ? 'plaintext' : lang);
+  }
+}
+
+function closeCanvas() {
+  const overlay = $('canvas-overlay');
+  overlay.style.display = 'none';
+}
+
+function copyCanvas() {
+  const code = canvasEditor ? canvasEditor.getValue() : canvasCurrentCode;
+  navigator.clipboard.writeText(code).then(() => showToast('Copied to clipboard ✓'));
+}
+
+function downloadCanvas() {
+  const code = canvasEditor ? canvasEditor.getValue() : canvasCurrentCode;
+  const extMap = { python:'py', javascript:'js', typescript:'ts', html:'html', css:'css', json:'json', bash:'sh', sql:'sql' };
+  const ext = extMap[canvasCurrentLang] || 'txt';
+  const blob = new Blob([code], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `jarvis_canvas.${ext}`;
+  a.click();
+}
+
+/* ══════════════════════════════════════════════════
+   SHARE CHAT
+══════════════════════════════════════════════════ */
+function shareChat() {
+  const overlay = $('share-overlay');
+  if (!overlay) return;
+  overlay.style.display = 'flex';
+  $('share-link-box').style.display = 'none';
+  $('share-status').textContent = '';
+  $('share-gen-btn').textContent = 'Generate Link';
+  $('share-gen-btn').disabled = false;
+}
+
+function closeShareOverlay() {
+  const overlay = $('share-overlay');
+  if (overlay) overlay.style.display = 'none';
+}
+
+async function generateShareLink() {
+  const s = sessions[currentId];
+  if (!s || !s.messages.length) { showToast('No messages to share'); return; }
+  if (!current_user_id) { showToast('Must be logged in to share'); return; }
+
+  const btn = $('share-gen-btn');
+  btn.textContent = 'Generating...';
+  btn.disabled = true;
+  $('share-status').textContent = 'Saving conversation to server...';
+
+  try {
+    const shareId = gid();
+    const payload = {
+      id: shareId,
+      title: s.title || 'Shared Chat',
+      messages: s.messages.map(m => ({ role: m.role, text: m.text, time: m.time })),
+      created_at: new Date().toISOString(),
+      user_id: current_user_id,
+    };
+
+    const { error } = await supabaseClient.from('shared_chats').insert(payload);
+    if (error) throw error;
+
+    const shareURL = `${window.location.origin}${window.location.pathname}?share=${shareId}`;
+    const inp = $('share-link-inp');
+    inp.value = shareURL;
+    $('share-link-box').style.display = 'block';
+    $('share-status').textContent = '✓ Link generated! Click to copy.';
+    inp.onclick = () => { navigator.clipboard.writeText(shareURL).then(() => showToast('Link copied! 🔗')); };
+    btn.textContent = 'Regenerate';
+    btn.disabled = false;
+  } catch(e) {
+    $('share-status').textContent = `Error: ${e.message}`;
+    btn.textContent = 'Generate Link';
+    btn.disabled = false;
+  }
+}
+
+async function loadSharedChat(shareId) {
+  try {
+    const { data, error } = await supabaseClient.from('shared_chats').select('*').eq('id', shareId).single();
+    if (error || !data) { showToast('Shared chat not found'); return; }
+
+    // Hide auth, sidebar, input — read-only view
+    const authOverlay = $('auth-overlay');
+    if (authOverlay) authOverlay.style.display = 'none';
+    const inputArea = $('input-area');
+    if (inputArea) inputArea.style.display = 'none';
+    document.title = `${data.title} — JARVIS Shared Chat`;
+
+    const el = $('messages');
+    if (!el) return;
+    el.innerHTML = '';
+
+    const banner = document.createElement('div');
+    banner.style.cssText = 'text-align:center;padding:12px;font-size:11px;color:#5a8a9a;letter-spacing:1px;border-bottom:1px solid rgba(0,229,255,0.08);margin-bottom:12px;';
+    banner.textContent = `📖 Read-only shared chat: "${data.title}"`;
+    el.appendChild(banner);
+
+    data.messages.forEach(m => appendBubble(m.role, m.text, m.time, false, gid(), null, null));
+  } catch(e) {
+    showToast('Failed to load shared chat');
+  }
+}
+
+// Check for share link on load
+(function checkShareParam() {
+  const params = new URLSearchParams(window.location.search);
+  const shareId = params.get('share');
+  if (shareId) {
+    // Wait for DOM ready
+    document.addEventListener('DOMContentLoaded', () => loadSharedChat(shareId));
+  }
+})();
+
+/* ══════════════════════════════════════════════════
+   PWA SERVICE WORKER REGISTRATION
+══════════════════════════════════════════════════ */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
 }

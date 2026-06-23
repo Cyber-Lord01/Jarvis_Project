@@ -235,7 +235,7 @@ body{flex-direction:column;}
 
 /* ── SIDEBAR LOGO ─────────────────────────────────────────────── */
 #logo{
-  padding:14px 16px 12px;
+  padding:8px 16px 12px;
   display:flex;align-items:center;gap:11px;
   flex-shrink:0;border-bottom:1px solid var(--border-subtle);
   position:relative;z-index:1;
@@ -338,11 +338,7 @@ nav{flex-shrink:0;padding:0 10px;position:relative;z-index:1;}
 
 /* ── JARVIS CORE FOOTER ──────────────────────────────────────── */
 .hud-card{display:none;}
-#sys-bars{
-  margin:8px 12px 12px;padding:13px;
-  background:rgba(0,229,255,0.03);border:1px solid var(--border-subtle);
-  border-radius:12px;flex-shrink:0;position:relative;z-index:1;
-}
+
 .jarvis-core-header{
   display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;
 }
@@ -446,7 +442,7 @@ nav{flex-shrink:0;padding:0 10px;position:relative;z-index:1;}
 #scroll-btn:hover{transform:translateY(-2px);box-shadow:0 0 26px rgba(0,229,255,0.28);}
 
 /* ── MESSAGE ROWS ────────────────────────────────────────────── */
-.msg-row{display:flex;width:100%;height:auto !important;min-height:max-content;animation:fadeIn 0.28s ease;position:relative;flex-direction:column;gap:5px;flex-shrink:0;}
+.msg-row{display:flex;width:100%;height:auto !important;min-height:max-content;animation:springUp 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);position:relative;flex-direction:column;gap:5px;flex-shrink:0;}
 .msg-row.user{align-items:flex-end;}
 .msg-row.ai{align-items:flex-start;}
 .msg-body{max-width:80%;position:relative;display:flex;flex-direction:column;gap:3px;height:auto !important;min-height:fit-content;}
@@ -560,10 +556,10 @@ nav{flex-shrink:0;padding:0 10px;position:relative;z-index:1;}
 
 /* ── STREAMING INDICATORS ────────────────────────────────────── */
 .tw-cursor{display:inline-block;width:2px;height:15px;background:var(--ac);margin-left:3px;vertical-align:middle;animation:blink .7s infinite;box-shadow:0 0 7px var(--ac);}
-.typing-dots{display:flex;gap:6px;align-items:center;padding:5px 0;}
-.typing-dots span{width:8px;height:8px;border-radius:50%;background:var(--ac);animation:blink 1.2s infinite;box-shadow:0 0 7px var(--ac);}
-.typing-dots span:nth-child(2){animation-delay:.2s;}
-.typing-dots span:nth-child(3){animation-delay:.4s;}
+.typing-dots{display:flex;gap:6px;align-items:center;padding:5px 0;height:24px;}
+.typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--ac);animation:typingPulse 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;box-shadow:0 0 10px var(--ac);}
+.typing-dots span:nth-child(2){animation-delay:.15s;}
+.typing-dots span:nth-child(3){animation-delay:.3s;}
 #token-bar{display:none;position:absolute;right:18px;bottom:110px;z-index:4;pointer-events:none;}
 #token-bar .centered-chat-content{background:rgba(2,5,14,0.94);border:1px solid rgba(0,229,255,0.18);border-radius:999px;padding:5px 11px;font-size:10px !important;backdrop-filter:blur(12px);}
 .token-dot{display:none;}
@@ -920,3 +916,43 @@ select.plugin-inp{appearance:none;background-image:url("data:image/svg+xml,%3Csv
 .auth-card input:focus{border-color:rgba(0,229,255,0.38);box-shadow:0 0 14px rgba(0,229,255,0.1);}
 .auth-card button{background:rgba(0,229,255,0.1);color:var(--ac);border:1px solid rgba(0,229,255,0.28);padding:11px;border-radius:9px;cursor:pointer;font-weight:700;transition:.28s;font-size:13px;letter-spacing:2px;text-transform:uppercase;}
 .auth-card button:hover{background:var(--ac);color:#000;box-shadow:0 0 22px rgba(0,229,255,0.32);}
+
+@keyframes typingPulse {
+  0% { transform: scale(0.6); opacity: 0.4; }
+  50% { transform: scale(1.4); opacity: 1; box-shadow: 0 0 15px var(--ac); }
+  100% { transform: scale(0.6); opacity: 0.4; }
+}
+
+@keyframes springUp {
+  0% { opacity: 0; transform: translateY(20px) scale(0.95); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ── CHART BLOCKS ───────────────────────────────────────────────── */
+.chart-wrap {
+  margin: 10px 0;
+  background: rgba(2,6,16,0.8);
+  border: 1px solid rgba(0,229,255,0.12);
+  border-radius: 10px;
+  padding: 16px;
+  max-width: 100%;
+}
+.chart-wrap canvas {
+  max-height: 300px;
+  width: 100% !important;
+}
+
+/* ── MERMAID DIAGRAMS ───────────────────────────────────────────── */
+.mermaid {
+  margin: 10px 0;
+  background: rgba(2,6,16,0.8);
+  border: 1px solid rgba(0,229,255,0.12);
+  border-radius: 10px;
+  padding: 16px;
+  overflow-x: auto;
+}
+.mermaid svg { max-width: 100%; }
+
+/* ── CANVAS OVERLAY ─────────────────────────────────────────────── */
+#canvas-overlay { animation: fadeIn .18s ease; }

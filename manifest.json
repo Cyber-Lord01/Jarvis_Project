@@ -1,0 +1,27 @@
+{
+  "name": "JARVIS AI Operating System",
+  "short_name": "JARVIS",
+  "description": "Advanced AI Assistant — Chat, Code, Analyze and Control",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020912",
+  "theme_color": "#00e5ff",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%23020912' stroke='%2300e5ff' stroke-width='3'/%3E%3Ccircle cx='50' cy='50' r='20' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3Ccircle cx='50' cy='50' r='8' fill='%2300e5ff'/%3E%3Cline x1='50' y1='2' x2='50' y2='22' stroke='%2300e5ff' stroke-width='2'/%3E%3Cline x1='50' y1='78' x2='50' y2='98' stroke='%2300e5ff' stroke-width='2'/%3E%3Cline x1='2' y1='50' x2='22' y2='50' stroke='%2300e5ff' stroke-width='2'/%3E%3Cline x1='78' y1='50' x2='98' y2='50' stroke='%2300e5ff' stroke-width='2'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "utilities"],
+  "shortcuts": [
+    {
+      "name": "New Chat",
+      "short_name": "Chat",
+      "description": "Start a new conversation with JARVIS",
+      "url": "/?action=new_chat"
+    }
+  ]
+}

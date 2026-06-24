@@ -1,0 +1,6 @@
+websockets
+google-genai
+supabase
+requests
+psutil
+beautifulsoup4

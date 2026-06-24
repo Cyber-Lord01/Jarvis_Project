@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>JARVIS AI</title>
+<meta name="description" content="JARVIS — Advanced AI Operating System. Chat, Code, Analyze and Control with your personal AI."/>
+<meta name="theme-color" content="#00e5ff"/>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-json.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@9.4.3/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<div id="auth-overlay">
+  <div class="auth-card">
+    <h2 id="auth-title">JARVIS LOGIN</h2>
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tab-login" onclick="setAuthMode('login')">LOGIN</div>
+      <div class="auth-tab" id="tab-register" onclick="setAuthMode('register')">REGISTER</div>
+    </div>
+    <input type="email" id="auth-email" placeholder="Email" autocomplete="off" />
+    <input type="password" id="auth-password" placeholder="Password" />
+    <button id="auth-submit" onclick="submitAuth()">ENTER</button>
+  </div>
+</div>
+
+<canvas id="bg-canvas"></canvas>
+<div id="toast"></div>
+
+<!-- COMMAND PALETTE -->
+<div id="cmd-palette">
+  <div class="cp-hdr">
+    <svg width="18" height="18" fill="none" stroke="var(--ac)" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input id="cp-inp" type="text" placeholder="Search commands..." oninput="filterCP()" onkeydown="cpKey(event)"/>
+  </div>
+  <div id="cp-list" class="cp-list"></div>
+  <div class="cp-hint">
+    <span>↑↓ Navigate · Enter Select</span>
+    <span>Esc Close</span>
+  </div>
+</div>
+
+<!-- SETUP -->
+<div id="setup-overlay">
+  <div id="setup-card">
+    <div style="width:42px;height:42px;border-radius:50%;border:2px solid var(--ac);margin:0 auto 14px;display:flex;align-items:center;justify-content:center;animation:pulse 2s infinite;">
+      <div style="width:15px;height:15px;border-radius:50%;border:2px solid var(--ac);"></div>
+    </div>
+    <h2>JARVIS AI</h2>
+    <p class="setup-sub">Authenticate to activate the neural interface.<br/>Credentials persist across sessions.</p>
+    <div class="sfl">GOOGLE AI STUDIO API KEY</div>
+    <input id="setup-key-inp" class="c-inp" type="password" placeholder="AIza..."/>
+    <div class="sfl" style="margin-top:2px;">TARGET COGNITIVE CORE</div>
+    <select id="setup-model-sel" class="c-sel"></select>
+    <button id="act-btn" onclick="activate()">INITIALIZE JARVIS</button>
+    <p class="setup-note">Get your key at <a href="https://aistudio.google.com" target="_blank" style="color:var(--ac);">aistudio.google.com</a></p>
+  </div>
+</div>
+
+<!-- TEMPLATES -->
+<div id="tmpl-panel">
+  <div class="tmpl-hdr">
+    <h3>⚡ Prompt Templates</h3>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <input class="tmpl-search" type="text" placeholder="Filter..." oninput="renderTemplates(this.value)"/>
+      <button class="term-btn" onclick="closeTmpl()">✕</button>
+    </div>
+  </div>
+  <div id="tmpl-grid"></div>
+  <div class="tmpl-add">
+    <input class="tmpl-add-inp" id="tmpl-title-inp" type="text" placeholder="Title..." style="width:110px;flex:none;"/>
+    <input class="tmpl-add-inp" id="tmpl-body-inp" type="text" placeholder="Prompt text..."/>
+    <button class="plugin-btn" onclick="addTemplate()">+ ADD</button>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div id="logo"><div class="logo-ring"><div class="logo-inner"></div></div><span>JARVIS</span></div>
+  <div id="new-chat-btn" style="margin:10px 12px 4px;padding:0;display:flex;gap:4px;">
+    <button onclick="newChat()" style="flex:1;padding:9px 12px;background:var(--acl);border:1px solid var(--acb);border-radius:8px;color:var(--ac);font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;transition:all .2s;">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>New Chat
+    </button>
+    <button onclick="clearHistory()" title="Clear all history" style="width:34px;background:#ff446618;border:1px solid #ff446633;border-radius:8px;color:#ff4466;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+    </button>
+    <select id="ws-sel" class="c-sel" style="width:90px;margin-bottom:0;padding:2px 20px 2px 6px;font-size:11px;background:#0a1828;border-color:#0ff2cc33;" onchange="changeWorkspace(this.value)">
+      <option value="general">General</option>
+      <option value="coding">Coding</option>
+      <option value="school">School</option>
+      <option value="research">Research</option>
+    </select>
+  </div>
+  <nav id="main-nav">
+    <div class="nav-item active" data-view="chat"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>AI Chat</div>
+    <div class="nav-item" data-view="files"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>Files</div>
+    <div class="nav-item" data-view="security"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Security</div>
+    <div class="nav-item" data-view="network"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg>Network</div>
+    <div class="nav-item" data-view="split"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="18" rx="1"/><rect x="13" y="3" width="8" height="18" rx="1"/></svg>Split</div>
+    <div class="nav-item" data-view="plugins"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>Plugins</div>
+    <div class="nav-item" data-view="settings"><svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</div>
+  </nav>
+  <div class="nav-section"><span style="letter-spacing:2px;font-size:10px;">HISTORY</span><span class="nav-sec-btn" onclick="exportChat('md')">⬇ Export</span></div>
+  <div id="hist-search-wrap"><input id="hist-search" type="text" placeholder="🔍 Search..." oninput="renderHistory(this.value)"/></div>
+  <div id="history-list"></div>
+  <div class="hud-card">
+    <div class="hud-title"><span>ACTIVE TASKS</span><span onclick="addTask()" style="cursor:pointer;color:var(--ac);">+ ADD</span></div>
+    <div id="hud-tasks"></div>
+  </div>
+
+  <div class="nav-logout" id="logout-btn" style="margin: auto 12px 10px; justify-content: center; background: rgba(255,77,77,0.05); border: 1px solid rgba(255,77,77,0.1);">
+    <svg fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    Logout
+  </div>
+  <div id="powered">Powered by Cyber Lord</div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+  <div id="topbar">
+    <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+      <button id="sidebar-toggle" onclick="toggleSidebar()"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+      <div class="topbar-logo-ring">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+      </div>
+      <div id="greeting">
+        <div class="sub">JARVIS AI COMMAND</div>
+        <div class="gtitle" id="g-title">JARVIS<small>AI OPERATING SYSTEM</small></div>
+        <div class="ghint" id="g-hint">How can I assist you today?</div>
+      </div>
+    </div>
+    <div id="topbar-right">
+      <div class="sys-stat-widget">
+        <span class="ssw-label">System Status</span>
+        <span class="ssw-val"><span class="ssw-dot"></span>ONLINE</span>
+      </div>
+      <div class="sys-stat-widget">
+        <span class="ssw-label">Tokens</span>
+        <span class="ssw-val" id="topbar-tokens">0 / 1M</span>
+        <div class="ssw-bar-track"><div class="ssw-bar-fill" id="topbar-token-bar" style="width:1%"></div></div>
+      </div>
+      <div class="sys-stat-widget">
+        <span class="ssw-label">Memory</span>
+        <span class="ssw-val" id="topbar-mem">—</span>
+        <div class="ssw-bar-track"><div class="ssw-bar-fill" id="topbar-mem-bar" style="width:45%"></div></div>
+      </div>
+      <div class="sys-stat-widget">
+        <span class="ssw-label">CPU</span>
+        <span class="ssw-val" id="topbar-cpu">—</span>
+        <div class="ssw-bar-track"><div class="ssw-bar-fill" id="topbar-cpu-bar" style="width:23%"></div></div>
+      </div>
+      <div class="sys-stat-widget" style="min-width:90px;">
+        <span class="ssw-label">Network</span>
+        <span class="ssw-val">
+          <div class="net-mini-graph">
+            <div class="nmb" style="height:6px;"></div><div class="nmb" style="height:14px;"></div>
+            <div class="nmb" style="height:10px;"></div><div class="nmb" style="height:18px;"></div>
+            <div class="nmb" style="height:12px;"></div><div class="nmb" style="height:20px;"></div>
+            <div class="nmb" style="height:14px;"></div>
+          </div>
+          <span id="topbar-net" style="font-size:11px;">—</span>
+        </span>
+      </div>
+      <div class="topbar-clock">
+        <div class="clk-time" id="clk"></div>
+        <div class="clk-date" id="clk-d"></div>
+      </div>
+      <div class="topbar-actions">
+        <button class="tba-btn" onclick="openCmdPalette()" title="Search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button class="tba-btn" title="Notifications">
+          <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+        <div class="user-profile-icon" id="top-avatar">
+          <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        </div>
+      </div>
+      <div class="online-badge"><span class="online-dot"></span>ONLINE</div>
+      <div class="model-badge" id="model-badge">—</div>
+    </div>
+  </div>
+
+  <div id="view-area">
+    <!-- CHAT -->
+    <div id="view-chat" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="margin-bottom:10px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div><div style="font-size:10px;color:#5a8a9a;letter-spacing:2px;text-transform:uppercase;">JARVIS AI</div><div style="font-size:16px;font-weight:700;color:var(--ac);letter-spacing:2px;">ONLINE</div></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;background:#0a1828;padding:4px 8px;border-radius:6px;border:1px solid #0ff2cc22;">
+            <span style="font-size:9px;color:#5a8a9a;text-transform:uppercase;">Personality</span>
+            <select id="pers-sel" class="c-sel" style="margin-bottom:0;padding:2px 20px 2px 6px;width:auto;font-size:11px;" onchange="changePersonality(this.value)">
+              <option value="jarvis">JARVIS</option>
+              <option value="cyber">Cyber Assistant</option>
+              <option value="mentor">Coding Mentor</option>
+              <option value="research">Research Analyst</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;background:#0a1828;padding:4px 8px;border-radius:6px;border:1px solid #0ff2cc22;">
+            <span style="font-size:9px;color:#5a8a9a;text-transform:uppercase;">Reasoning</span>
+            <select id="reason-sel" class="c-sel" style="margin-bottom:0;padding:2px 20px 2px 6px;width:auto;font-size:11px;" onchange="changeReasoning(this.value)">
+              <option value="fast">Fast Mode</option>
+              <option value="balanced" selected>Balanced Mode</option>
+              <option value="deep">Deep Think Mode</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;background:#0a1828;padding:4px 8px;border-radius:6px;border:1px solid #0ff2cc22;">
+            <span style="font-size:9px;color:#5a8a9a;text-transform:uppercase;">Model</span>
+            <select id="inline-model-sel" class="c-sel" style="margin-bottom:0;padding:2px 20px 2px 6px;width:auto;font-size:11px;" onchange="changeModel(this.value)"></select>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;background:#0a1828;padding:4px 8px;border-radius:6px;border:1px solid #0ff2cc22;">
+            <span style="font-size:9px;color:#5a8a9a;text-transform:uppercase;">Agent</span>
+            <label class="tog-sw" style="transform:scale(.7);"><input type="checkbox" id="agent-tog" onchange="toggleAgent()"/><span class="tog-track"></span></label>
+          </div>
+          <button class="icon-btn" onclick="toggleChatSearch()" title="Search (Ctrl+F)"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+          <button class="exp-btn" onclick="shareChat()" title="Share">🔗 Share</button>
+          <button class="exp-btn" onclick="exportChat('txt')">.TXT</button>
+          <button class="exp-btn" onclick="exportChat('md')">.MD</button>
+        </div>
+      </div>
+      <div id="chat-box">
+        <div id="chat-search-bar">
+          <input id="cs-inp" type="text" placeholder="Search in conversation..." oninput="runChatSearch(this.value)" onkeydown="csKey(event)"/>
+          <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:#5a8a9a;">
+            <span id="cs-count">0/0</span>
+            <button class="cs-btn" onclick="stepSearch(-1)">▲</button>
+            <button class="cs-btn" onclick="stepSearch(1)">▼</button>
+            <button class="cs-btn" onclick="toggleChatSearch()">✕</button>
+          </div>
+        </div>
+        <div id="messages"></div>
+        <button id="scroll-btn" onclick="scrollBot()"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <div id="token-bar"><div class="centered-chat-content" style="display:flex;align-items:center;gap:8px;padding:4px 14px 0;"><div class="token-dot"></div><span>Streaming</span><span id="token-count">0</span><span>tokens</span></div></div>
+        <div id="model-bar">
+          <div class="centered-chat-content" style="display:flex;align-items:center;justify-content:space-between;padding:5px 14px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="bar-lbl">Model</span>
+              <select id="inline-model-sel" onchange="changeModel(this.value)"></select>
+            </div>
+            <div id="search-badge" onclick="toggleSearch()">
+              <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span id="search-txt">Search Off</span>
+            </div>
+          </div>
+        </div>
+        <div id="char-bar" class="centered-chat-content"></div>
+        <div id="input-area">
+          <div class="centered-chat-content" style="padding:6px 12px 8px;">
+            <div id="attach-prev"></div>
+            <div id="input-row">
+              <input id="file-inp" type="file" multiple accept="image/*,.pdf,.txt,.csv,.json,.md,.py,.js,.ts,.html,.css" onchange="handleFiles(this.files)"/>
+              <button class="icon-btn" onclick="document.getElementById('file-inp').click()" title="Attach"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+              <button id="voice-btn" class="icon-btn" onclick="toggleVoice()" title="Voice"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+              <textarea id="msg-inp" placeholder="Message JARVIS..." rows="1" onkeydown="handleKey(event)" oninput="autoResize(this);updateCharBar(this)"></textarea>
+              <div class="input-model-wrap">
+                <select id="inline-model-sel" class="c-sel" style="margin-bottom:0;" onchange="changeModel(this.value)"></select>
+                <button id="opt-btn" class="icon-btn" onclick="optimizePrompt()" title="Optimize Prompt"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
+                <button id="tts-btn" class="icon-btn" onclick="toggleTTS()" title="Voice readback"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
+                <button id="send-btn" onclick="sendMsg()"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+              </div>
+            </div>
+            <div class="quick-actions-bar">
+              <button class="qa-btn" onclick="document.getElementById('msg-inp').value='Write code for: ';document.getElementById('msg-inp').focus()">
+                <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                Code
+              </button>
+              <button class="qa-btn" onclick="document.getElementById('msg-inp').value='Analyze: ';document.getElementById('msg-inp').focus()">
+                <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Analyze
+              </button>
+              <button class="qa-btn" onclick="document.getElementById('msg-inp').value='Write: ';document.getElementById('msg-inp').focus()">
+                <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                Write
+              </button>
+              <button class="qa-btn" onclick="toggleSearch?.()">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Search
+              </button>
+              <button class="qa-btn" onclick="document.getElementById('msg-inp').value='Generate an image of: ';document.getElementById('msg-inp').focus()">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                Image
+              </button>
+              <button class="qa-btn" onclick="toggleTmpl()">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                More
+              </button>
+            </div>
+            <div id="inp-hint">ENTER TO SEND · SHIFT+ENTER FOR NEW LINE · ATTACH IMAGES &amp; FILES</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FILES / WORKSPACE -->
+    <div id="view-files" class="panel-view" style="display:none;">
+      <div class="panel-title">Integrated Workspace</div>
+      <div id="workspace-wrap">
+        <div id="file-tree">
+            <div style="font-size:10px;color:#3a5a6a;letter-spacing:1px;margin-bottom:8px;text-transform:uppercase;">Project Explorer</div>
+            <div id="tree-list"></div>
+            <button class="c-btn sec" style="width:100%;font-size:10px;margin-top:10px;" onclick="refreshTree()">Refresh</button>
+        </div>
+        <div id="editor-wrap">
+            <div class="editor-hdr">
+                <div class="editor-title" id="active-file-name">No file selected</div>
+                <div style="display:flex;gap:8px;">
+                    <button class="term-btn" onclick="saveActiveFile()">SAVE</button>
+                    <button class="term-btn" onclick="closeEditor()">CLOSE</button>
+                </div>
+            </div>
+            <div id="monaco-container"></div>
+        </div>
+      </div>
+      
+      <div class="panel-title" style="margin-top:20px;">File Repository (Uploads)</div>
+      <div id="file-ctx-panel" class="panel-card" style="display:none;margin-bottom:12px;">
+        <div class="s-sect" style="margin-bottom:8px;">Active Context Files</div>
+        <div style="font-size:11px;color:#5a8a9a;margin-bottom:8px;">Toggle which files JARVIS includes as context.</div>
+        <div id="file-ctx-list"></div>
+      </div>
+      <div id="files-grid" class="files-grid"></div>
+      <div id="files-empty" style="color:#3a5a6a;font-size:13px;text-align:center;margin-top:20px;">No files indexed.</div>
+    </div>
+
+    <!-- SECURITY -->
+    <div id="view-security" class="panel-view" style="display:none;">
+      <div class="panel-title">Security Status</div>
+      <div class="panel-card">
+        <div class="panel-row"><span class="pk">Firewall</span><span class="pv">Active</span></div>
+        <div class="panel-row"><span class="pk">Encryption</span><span class="pv">AES-256</span></div>
+        <div class="panel-row"><span class="pk">Intrusion Detection</span><span class="pv">Monitoring</span></div>
+        <div class="panel-row"><span class="pk">Last Scan</span><span class="pv">2 hours ago</span></div>
+        <div class="panel-row"><span class="pk">Vulnerabilities</span><span class="pv">0 Detected</span></div>
+        <div class="panel-row"><span class="pk">System Integrity</span><span class="pv">Verified</span></div>
+      </div>
+    </div>
+
+    <!-- NETWORK -->
+    <div id="view-network" class="panel-view" style="display:none;">
+      <div class="panel-title">Network Status</div>
+      <div class="net-grid">
+        <div class="net-stat"><div class="ns-l">Download</div><div class="ns-v" id="net-dl">— Mbps</div></div>
+        <div class="net-stat"><div class="ns-l">Upload</div><div class="ns-v" id="net-ul">— Mbps</div></div>
+        <div class="net-stat"><div class="ns-l">Latency</div><div class="ns-v" id="net-lat">— ms</div></div>
+        <div class="net-stat"><div class="ns-l">Packet Loss</div><div class="ns-v">0.0%</div></div>
+      </div>
+      <div class="panel-card" style="margin-bottom:12px;">
+        <div class="panel-title">Traffic Monitor</div>
+        <svg viewBox="0 0 500 60" width="100%" height="60" preserveAspectRatio="none">
+          <defs><linearGradient id="ng" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00e5c8" stop-opacity=".3"/><stop offset="100%" stop-color="#00e5c8" stop-opacity="0"/></linearGradient></defs>
+          <path d="M0,50 40,38 80,44 130,24 180,32 230,16 280,26 330,10 380,20 430,6 500,14 500,60 0,60Z" fill="url(#ng)"/>
+          <path d="M0,50 40,38 80,44 130,24 180,32 230,16 280,26 330,10 380,20 430,6 500,14" fill="none" stroke="#00e5c8" stroke-width="2"/>
+        </svg>
+      </div>
+      <div id="term-card">
+        <div class="term-hdr">
+          <div class="term-title"><div class="term-dot-led"></div>JARVIS TERMINAL</div>
+          <div class="term-btns"><button class="term-btn" onclick="clearTerm()">CLEAR</button><button class="term-btn" onclick="termHelp()">HELP</button></div>
+        </div>
+        <div id="term-out"></div>
+        <div class="term-inp-row">
+          <span class="term-prompt">$&nbsp;</span>
+          <input id="term-inp" type="text" placeholder="Enter shell command..." onkeydown="termKey(event)" autocomplete="off" spellcheck="false"/>
+          <button id="term-run" onclick="runCmd()">RUN</button>
+        </div>
+        <div class="ws-bar"><div class="ws-led" id="ws-led"></div><span id="ws-txt">Bridge not connected — run jarvis_bridge.py</span></div>
+      </div>
+    </div>
+
+    <!-- SPLIT -->
+    <div id="view-split" style="flex:1;display:none;flex-direction:column;overflow:hidden;">
+      <div style="margin-bottom:10px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;">
+        <div><div style="font-size:10px;color:#5a8a9a;letter-spacing:2px;text-transform:uppercase;">SPLIT MODE</div><div style="font-size:14px;font-weight:700;color:var(--ac);letter-spacing:2px;">DUAL MODEL COMPARE</div></div>
+        <span style="font-size:11px;color:#3a5a6a;">Same prompt → two models</span>
+      </div>
+      <div id="split-wrap">
+        <div class="pane"><div class="pane-hdr"><select id="pane-a-sel"></select><span style="font-size:10px;color:#3a5a6a;">PANE A</span></div><div class="pane-msgs" id="pane-a-msgs"></div></div>
+        <div class="pane"><div class="pane-hdr"><select id="pane-b-sel"></select><span style="font-size:10px;color:#3a5a6a;">PANE B</span></div><div class="pane-msgs" id="pane-b-msgs"></div></div>
+      </div>
+      <div style="display:flex;gap:8px;padding:10px 0 0;flex-shrink:0;">
+        <textarea id="split-inp" style="flex:1;background:#0a1828;border:1px solid #0ff2cc33;border-radius:10px;padding:10px 14px;color:#c8e8f0;font-size:13px;outline:none;resize:none;min-height:42px;max-height:100px;font-family:inherit;" placeholder="Type prompt — sends to both models..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();splitSend();}"></textarea>
+        <button onclick="splitSend()" style="width:40px;height:40px;align-self:flex-end;border-radius:8px;background:var(--ac);border:none;color:#051018;cursor:pointer;display:flex;align-items:center;justify-content:center;"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+      </div>
+    </div>
+
+    <!-- PLUGINS -->
+    <div id="view-plugins" class="panel-view" style="display:none;">
+      <div class="panel-title">Plugin Tool Cards</div>
+      <div class="plugin-grid">
+        <div class="plugin-card"><h4>CODE RUNNER</h4><p>Execute Python or JS code.</p>
+            <select id="run-lang" class="plugin-inp" style="margin-bottom:6px;"><option value="python">Python</option><option value="javascript">Node.js</option></select>
+            <textarea id="run-code" class="c-ta" style="min-height:120px;font-size:11px;margin-bottom:6px;" placeholder="Paste code here..."></textarea>
+            <button class="plugin-btn" style="width:100%;" onclick="runCode()">EXECUTE</button>
+            <div class="plugin-res" id="run-res" style="margin-top:8px;max-height:150px;overflow-y:auto;">—</div>
+        </div>
+        <div class="plugin-card"><h4>GITHUB CLONE</h4><p>Clone a repository via HTTPS.</p>
+            <input id="git-url" class="plugin-inp" type="text" placeholder="https://github.com/user/repo" style="margin-bottom:6px;"/>
+            <input id="git-dir" class="plugin-inp" type="text" placeholder="Target folder name..." style="margin-bottom:6px;"/>
+            <button class="plugin-btn" style="width:100%;" onclick="cloneRepo()">CLONE</button>
+            <div class="plugin-res" id="git-res" style="margin-top:8px;">—</div>
+        </div>
+        <div class="plugin-card"><h4>CALCULATOR</h4><p>Evaluate any math expression.</p><div class="plugin-row"><input id="calc-inp" class="plugin-inp" type="text" placeholder="e.g. (12 * 8) / 3" onkeydown="if(event.key==='Enter')runCalc()"/><button class="plugin-btn" onclick="runCalc()">CALC</button></div><div class="plugin-res" id="calc-res">—</div></div>
+        <div class="plugin-card"><h4>UNIT CONVERTER</h4><p>Convert between common units.</p><div class="plugin-row"><input id="unit-val" class="plugin-inp" type="number" placeholder="Value" style="width:70px;flex:none;"/><select id="unit-from" class="plugin-inp" style="flex:1;"><option value="km">km</option><option value="miles">miles</option><option value="kg">kg</option><option value="lbs">lbs</option><option value="c">°C</option><option value="f">°F</option><option value="m">m</option><option value="ft">ft</option></select><span style="color:#5a8a9a;align-self:center;">→</span><select id="unit-to" class="plugin-inp" style="flex:1;"><option value="miles">miles</option><option value="km">km</option><option value="lbs">lbs</option><option value="kg">kg</option><option value="f">°F</option><option value="c">°C</option><option value="ft">ft</option><option value="m">m</option></select><button class="plugin-btn" onclick="runConvert()">GO</button></div><div class="plugin-res" id="unit-res">—</div></div>
+        <div class="plugin-card"><h4>WORLD CLOCK</h4><p>Current time in major cities.</p><div id="world-clk" style="margin-top:6px;display:grid;grid-template-columns:1fr 1fr;gap:4px;"></div></div>
+        <div class="plugin-card"><h4>BASE64</h4><p>Encode or decode Base64 strings.</p><div class="plugin-row"><input id="b64-inp" class="plugin-inp" type="text" placeholder="Text or Base64..."/></div><div class="plugin-row" style="margin-top:4px;"><button class="plugin-btn" onclick="runB64('enc')">ENCODE</button><button class="plugin-btn" onclick="runB64('dec')">DECODE</button></div><div class="plugin-res" id="b64-res">—</div></div>
+        <div class="plugin-card"><h4>WEATHER</h4><p>Current conditions via Open-Meteo.</p><div class="plugin-row"><input id="weather-city" class="plugin-inp" type="text" placeholder="City (e.g. London)" value="London"/><button class="plugin-btn" onclick="fetchWeather()">GET</button></div><div class="plugin-res" id="weather-res">—</div></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div id="view-settings" class="panel-view" style="display:none;">
+      <div class="panel-title">Settings</div>
+      
+      <!-- Moved from sidebar: JARVIS CORE System Stats -->
+      <div class="panel-card" id="sys-bars">
+        <div class="jarvis-core-header" style="margin-bottom:12px;">
+          <span class="jarvis-core-title" style="font-size:14px;">JARVIS CORE</span>
+          <span class="jarvis-core-version">v7.2.1</span>
+        </div>
+        <div class="sbar-row"><span class="sbar-lbl">CPU</span><div class="sbar-track"><div class="sbar-fill" id="stat-cpu-bar" style="width:23%;background:#00e5c8;"></div></div><span class="sbar-val" id="stat-cpu-text" style="color:#00e5c8;">23%</span></div>
+        <div class="sbar-row"><span class="sbar-lbl">RAM</span><div class="sbar-track"><div class="sbar-fill" id="stat-ram-bar" style="width:45%;background:#00b8ff;"></div></div><span class="sbar-val" id="stat-ram-text" style="color:#00b8ff;">45%</span></div>
+        <div class="sbar-row"><span class="sbar-lbl">DISK</span><div class="sbar-track"><div class="sbar-fill" id="stat-disk-bar" style="width:67%;background:#00e5c8;"></div></div><span class="sbar-val" id="stat-disk-text" style="color:#00e5c8;">67%</span></div>
+        <div class="sbar-row"><span class="sbar-lbl">BAT</span><div class="sbar-track"><div class="sbar-fill" id="b-bat" style="width:100%;background:#ffcc44;"></div></div><span class="sbar-val" id="bv-bat" style="color:#ffcc44;">100%</span></div>
+        <div class="core-status-row" style="margin-top:12px;">
+          <div class="core-led"></div>
+          <span class="core-status-text">All Systems Operational</span>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="s-sect">API Configuration</div>
+        <div class="s-lbl">Google AI Studio API Key</div>
+        <input id="settings-key-inp" class="c-inp" type="password" placeholder="AIza..."/>
+        <div class="s-lbl">Target Cognitive Core</div>
+        <select id="settings-model-sel" class="c-sel" onchange="changeModel(this.value)"></select>
+        <div class="tog-row"><span class="tog-lbl">⚡ ENABLE LIVE WEB SEARCH GROUNDING</span><label class="tog-sw"><input type="checkbox" id="search-tog" onchange="saveSettings()"/><span class="tog-track"></span></label></div>
+        <div class="s-note" style="margin-bottom:12px;">Appends live Google Search to ground responses.</div>
+        <button class="c-btn" onclick="saveApiKey()">Save API Key</button>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">Model &amp; Key Override</div>
+        <div class="s-lbl" style="margin-bottom:6px;">Select AI Model</div>
+        <select id="model-select" class="settings-model-sel" onchange="onModelSelectChange()">
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash (Default — Free)</option>
+          <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+          <option value="gpt-4o">GPT-4o (Requires Custom Key)</option>
+          <option value="claude-3-5-sonnet">Claude 3.5 Sonnet (Requires Custom Key)</option>
+          <option value="openrouter/free">OpenRouter Auto (Free)</option>
+        </select>
+        <div class="model-badge-tag" id="active-model-tag">
+          <svg width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
+          <span id="active-model-label">Gemini 2.5 Flash</span>
+        </div>
+        <div class="s-lbl" style="margin-top:14px;margin-bottom:6px;">Custom API Key <span style="color:rgba(255,255,255,0.35);font-weight:400;text-transform:none;letter-spacing:0;">(Optional)</span></div>
+        <input type="password" id="user-api-key" class="settings-key-field"
+               placeholder="Paste your OpenAI / Anthropic / Gemini key here"
+               oninput="onCustomKeyInput(this.value)"/>
+        <div class="key-required-tag" id="key-required-tag">⚠️ Custom key required for this model</div>
+        <div class="s-note" style="margin-top:8px;">Overrides the default Gemini key for the selected model. Stored in memory only — not saved to disk.</div>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">Theme</div>
+        <div class="s-lbl">Accent Color</div>
+        <div class="theme-row">
+          <div class="theme-dot" style="background:#00e5c8;" onclick="setTheme('cyan')"></div>
+          <div class="theme-dot" style="background:#ff4466;" onclick="setTheme('red')"></div>
+          <div class="theme-dot" style="background:#bb66ff;" onclick="setTheme('purple')"></div>
+          <div class="theme-dot" style="background:#44ff88;" onclick="setTheme('green')"></div>
+        </div>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">Custom Avatar</div>
+        <img id="avatar-prev-img" alt="Avatar"/>
+        <div class="s-lbl">Upload your profile picture</div>
+        <input type="file" id="avatar-file-inp" accept="image/*" style="display:none" onchange="uploadAvatar(this)"/>
+        <div style="display:flex;gap:8px;">
+          <button class="c-btn" onclick="document.getElementById('avatar-file-inp').click()">Upload Image</button>
+          <button class="c-btn sec" onclick="clearAvatar()">Reset</button>
+        </div>
+        <div class="s-note" style="margin-top:8px;">Replaces the "U" bubble with your photo.</div>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">Notifications</div>
+        <div class="s-note" style="margin-bottom:10px;">Get browser notifications when JARVIS finishes responding while on another tab.</div>
+        <button class="c-btn" onclick="requestNotif()">Enable Notifications</button>
+        <span id="notif-status" style="font-size:11px;color:#5a8a9a;margin-left:10px;"></span>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">Core Directive</div>
+        <div class="s-lbl">System Instruction</div>
+        <textarea id="sys-prompt-inp" class="c-ta" oninput="saveSettings()"></textarea>
+        <div class="s-note">Auto-saved. Applied to all subsequent requests.</div>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">Neural Memory</div>
+        <div class="s-note" style="margin-bottom:10px;">Persistent facts JARVIS remembers about you.</div>
+        <div id="memory-list" style="margin-bottom:12px;"></div>
+        <div style="display:flex;gap:6px;">
+          <input id="mem-key-inp" class="plugin-inp" type="text" placeholder="Fact name (e.g. Favorite Language)" style="flex:1;"/>
+          <input id="mem-val-inp" class="plugin-inp" type="text" placeholder="Value (e.g. Python)" style="flex:1;"/>
+          <button class="plugin-btn" onclick="addMemory()">Save Fact</button>
+        </div>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">API Usage</div>
+        <div class="usage-grid">
+          <div class="usage-box"><div class="uv" id="u-sessions">0</div><div class="ul">Sessions</div></div>
+          <div class="usage-box"><div class="uv" id="u-messages">0</div><div class="ul">Messages</div></div>
+          <div class="usage-box"><div class="uv" id="u-tokens">0</div><div class="ul">Est. Tokens</div></div>
+        </div>
+        <div class="ubar-wrap" style="margin-top:12px;">
+          <div class="ubar-lbl"><span>Daily Usage</span><span id="u-daily-val">0 / 50k</span></div>
+          <div class="ubar-track"><div class="ubar-fill" id="u-daily-bar" style="width:0%"></div></div>
+        </div>
+        <div style="margin-top:8px;"><button class="c-btn sec" style="font-size:11px;padding:5px 12px;" onclick="resetUsage()">Reset Stats</button></div>
+      </div>
+      <div class="panel-card">
+        <div class="s-sect">System Info</div>
+        <div class="panel-row"><span class="pk">Interface</span><span class="pv">JARVIS — Full Build</span></div>
+        <div class="panel-row"><span class="pk">API</span><span class="pv">Google Gemini SSE</span></div>
+        <div class="panel-row"><span class="pk">Features</span><span class="pv">Batches 1–7 ✓</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CANVAS MODE OVERLAY -->
+<div id="canvas-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,5,14,0.97);backdrop-filter:blur(24px);flex-direction:column;">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid rgba(0,229,255,0.12);flex-shrink:0;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div style="width:10px;height:10px;border-radius:50%;background:var(--ac);box-shadow:0 0 10px var(--ac);"></div>
+      <span style="font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700;color:var(--ac);letter-spacing:3px;">CANVAS MODE</span>
+      <span id="canvas-lang-badge" style="font-size:10px;letter-spacing:2px;color:#5a8a9a;text-transform:uppercase;"></span>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="term-btn" onclick="copyCanvas()">📋 Copy</button>
+      <button class="term-btn" onclick="downloadCanvas()">⬇ Download</button>
+      <button class="term-btn" style="color:#ff4466;border-color:#ff446633;" onclick="closeCanvas()">✕ Close</button>
+    </div>
+  </div>
+  <div id="canvas-monaco" style="flex:1;min-height:0;"></div>
+</div>
+
+<!-- SHARE OVERLAY -->
+<div id="share-overlay" style="display:none;position:fixed;inset:0;z-index:9998;background:rgba(2,5,14,0.85);backdrop-filter:blur(16px);align-items:center;justify-content:center;">
+  <div style="background:rgba(4,10,22,0.98);border:1px solid rgba(0,229,255,0.2);border-radius:16px;padding:28px;width:420px;max-width:90vw;box-shadow:0 0 60px rgba(0,229,255,0.08);">
+    <div style="font-family:'Orbitron',sans-serif;font-size:14px;color:var(--ac);letter-spacing:3px;margin-bottom:6px;">🔗 SHARE CHAT</div>
+    <div style="font-size:12px;color:#5a8a9a;margin-bottom:18px;">Generate a public read-only link to this conversation.</div>
+    <div id="share-link-box" style="display:none;margin-bottom:14px;">
+      <input id="share-link-inp" type="text" readonly style="width:100%;background:#0a1828;border:1px solid rgba(0,229,255,0.2);border-radius:8px;padding:10px 12px;color:var(--ac);font-size:12px;font-family:monospace;outline:none;"/>
+    </div>
+    <div id="share-status" style="font-size:12px;color:#5a8a9a;min-height:18px;margin-bottom:14px;"></div>
+    <div style="display:flex;gap:8px;">
+      <button id="share-gen-btn" class="c-btn" style="flex:1;" onclick="generateShareLink()">Generate Link</button>
+      <button class="c-btn sec" onclick="closeShareOverlay()">Cancel</button>
+    </div>
+  </div>
+</div>
+<script src="app.js?v=3"></script>
+</body>
+</html>

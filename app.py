@@ -525,7 +525,22 @@ async def handle_message(websocket, message: str, conn_id: str) -> None:
 
         # ── abstract text generation routing ──────────────────────────
         elif mtype == "generate_text":
+            history = data.get("history", [])
             prompt = data.get("prompt", "")
+            
+            # Map history to OpenAI format
+            oai_messages = []
+            for turn in history:
+                role = "assistant" if turn.get("role") == "model" else "user"
+                content = ""
+                for part in turn.get("parts", []):
+                    if "text" in part:
+                        content += part["text"] + "\n"
+                oai_messages.append({"role": role, "content": content.strip()})
+            
+            if not oai_messages and prompt:
+                oai_messages = [{"role": "user", "content": prompt}]
+                
             is_external = selected_model in ["gpt-4o", "claude-3-5-sonnet"]
 
             if is_external and not custom_api_key:
@@ -533,6 +548,14 @@ async def handle_message(websocket, message: str, conn_id: str) -> None:
                 response["message"] = "Error: A valid custom API key is required to utilize this model tier."
             else:
                 try:
+                    # Broadcast telemetry
+                    model_name = selected_model.upper()
+                    await websocket.send(json.dumps({
+                        "type": "status_update", 
+                        "status": f"Invoking {model_name}...", 
+                        "style": "working-fast"
+                    }))
+
                     # Routing Logic & SDK Abstraction
                     gen_text = ""
                     if selected_model.startswith("gemini"):
@@ -552,7 +575,7 @@ async def handle_message(websocket, message: str, conn_id: str) -> None:
                         client = openai.OpenAI(api_key=custom_api_key)
                         res = client.chat.completions.create(
                             model=selected_model,
-                            messages=[{"role": "user", "content": prompt}]
+                            messages=oai_messages
                         )
                         gen_text = res.choices[0].message.content
                     elif selected_model == "claude-3-5-sonnet":
@@ -563,19 +586,22 @@ async def handle_message(websocket, message: str, conn_id: str) -> None:
                         res = client.messages.create(
                             model=selected_model,
                             max_tokens=2048,
-                            messages=[{"role": "user", "content": prompt}]
+                            messages=oai_messages
                         )
                         gen_text = res.content[0].text
                     elif selected_model == "openrouter/free":
                         if not HAS_OPENAI:
-                            raise RuntimeError("openai SDK not installed.")
+                            raise RuntimeError("openai SDK not installed. Please pip install openai.")
+                        router_key = custom_api_key if custom_api_key else os.environ.get("OPENROUTER_API_KEY")
+                        if not router_key:
+                            raise RuntimeError("OpenRouter API key is missing. Please paste it in the Custom API Key input in the Settings menu.")
                         client = AsyncOpenAI(
                             base_url="https://openrouter.ai/api/v1",
-                            api_key=os.environ.get("OPENROUTER_API_KEY")
+                            api_key=router_key
                         )
                         stream = await client.chat.completions.create(
                             model="openrouter/free",
-                            messages=[{"role": "user", "content": prompt}],
+                            messages=oai_messages,
                             stream=True
                         )
                         async for chunk in stream:
@@ -585,7 +611,7 @@ async def handle_message(websocket, message: str, conn_id: str) -> None:
                                     "status": "stream_chunk",
                                     "output": text
                                 }))
-                        response["status"] = "success"
+                        response["status"] = "stream_end"
                         response["output"] = "" # End of stream
                     else:
                         raise ValueError(f"Unsupported model: {selected_model}")
@@ -593,6 +619,11 @@ async def handle_message(websocket, message: str, conn_id: str) -> None:
                     response["status"] = "success"
                     response["output"] = gen_text
                 except Exception as exc:
+                    await websocket.send(json.dumps({
+                        "type": "status_update", 
+                        "status": "Backend Error", 
+                        "style": "error-state"
+                    }))
                     response["status"] = "error"
                     response["message"] = str(exc)
 

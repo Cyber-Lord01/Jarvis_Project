@@ -70,7 +70,8 @@ const MODELS = {
   'gemini-3.5-flash': 'Gemini 3.5 Flash (Stable)',
   'gemini-3.0-flash-preview': 'Gemini 3 Flash (Preview)',
   'gemini-2.5-flash': 'Gemini 2.5 Flash',
-  'gemini-2.5-flash-lite': 'Gemini 2.5 Flash-Lite'
+  'gemini-2.5-flash-lite': 'Gemini 2.5 Flash-Lite',
+  'openrouter/free': 'OpenRouter Auto (Free)'
 };
 const PERSONALITIES = {
   'jarvis': 'You are JARVIS — a highly intelligent, precise, and sophisticated AI assistant. Your tone is professional, efficient, and slightly witty, reminiscent of Tony Stark\'s assistant. Address the user as "Sir". Use phrases like "At your service," "Neural interface stable," or "Analyzing data, Sir." Keep responses concise and use markdown for structure. When providing code, use fenced markdown blocks. IMPORTANT CAPABILITIES: 1) If the user asks for a chart or graph, output ONLY valid JSON for a Chart.js configuration inside a ```chart block. Do NOT use python for charts unless specifically asked. 2) If asked to draw a diagram or flow, use a ```mermaid block.',
@@ -224,6 +225,20 @@ function sfxErr(){tone(200,.2,'sawtooth');setTimeout(()=>tone(150,.3,'sawtooth')
   }
   frame();
 })();
+
+/* ══════════════════════════════════════════════════
+   STATUS ORCHESTRATION
+══════════════════════════════════════════════════ */
+function updateJarvisStatus(text, visualClass) {
+  const dot = document.getElementById('ai-status-dot');
+  const txt = document.getElementById('ai-status-text');
+  if(dot) {
+    dot.className = 'ai-core-dot ' + visualClass;
+  }
+  if(txt) {
+    txt.textContent = text;
+  }
+}
 
 /* ══════════════════════════════════════════════════
    BOOT
@@ -546,7 +561,7 @@ async function summarizeConversation(){
   }
 }
 function populateModelSelects(){
-  ['setup-model-sel','settings-model-sel','inline-model-sel','pane-a-sel','pane-b-sel'].forEach((id,i)=>{
+  ['setup-model-sel','settings-model-sel','inline-model-sel','input-model-sel','pane-a-sel','pane-b-sel'].forEach((id,i)=>{
     const el=$(id); if(!el)return;
     el.innerHTML='';
     MODEL_IDS.forEach(m=>{
@@ -557,7 +572,7 @@ function populateModelSelects(){
   });
 }
 function syncModelSelects(v){
-  ['setup-model-sel','settings-model-sel','inline-model-sel'].forEach(id=>{
+  ['setup-model-sel','settings-model-sel','inline-model-sel','input-model-sel'].forEach(id=>{
     const el=$(id); if(!el)return;
     [...el.options].forEach(o=>o.selected=(o.value===v));
   });
@@ -774,6 +789,7 @@ function clearHistory(){
 }
 function newChat(){spawnChat();}
 function loadChat(id){
+  updateJarvisStatus('Restoring chat memory...', 'working-slow');
   currentId=id; pendingFiles=[];
   const ap=$('attach-prev'); if(ap) ap.innerHTML='';
   renderMessages(); renderHistory();
@@ -783,6 +799,7 @@ function loadChat(id){
   ['files','security','network','split','plugins','settings'].forEach(n=>{const e=$('view-'+n);if(e)e.style.display='none';});
   const vc=$('view-chat'); if(vc) vc.style.display='flex';
   persist();
+  setTimeout(() => updateJarvisStatus('JARVIS AI', 'idle'), 400);
 }
 function deleteChat(id,e){
   e.stopPropagation();
@@ -858,6 +875,8 @@ function renderMessages(){
 
 async function addUserMsg(text,imgURL){
   const t=tme(),id=gid();
+  appendBubble('user',text,t,false,id,null,imgURL);
+  
   if(currentId&&sessions[currentId]){
     sessions[currentId].messages.push({id,role:'user',text,time:t,imgURL:imgURL||null});
     // ── Dynamic title on first real message ──────────────────────────
@@ -879,7 +898,6 @@ async function addUserMsg(text,imgURL){
     }
     persist();
   }
-  appendBubble('user',text,t,false,id,null,imgURL);
 }
 
 function appendBubble(role,text,time,animate,msgId,grounding,imgURL){
@@ -1350,6 +1368,7 @@ async function sendMsg(){
   sfxSend();
 
   const files=[...pendingFiles];pendingFiles=[];renderAttachPrev();
+  if(files.length) updateJarvisStatus('Encoding file payload...', 'working-slow');
   const s=sessions[currentId];const turnIdx=s.apiHistory.length;
   let dispText=txt;
   if(files.length)dispText=files.map(f=>`📎 ${f.name}`).join('  ')+(txt?'\n'+txt:'');
@@ -1432,8 +1451,7 @@ function onCustomKeyInput(val){
 }
 
 function getActiveModel(){
-  const sel = $('model-select');
-  return (sel && sel.value) ? sel.value : MODEL_ID;
+  return MODEL_ID;
 }
 
 function getActiveKey(){
@@ -1476,6 +1494,7 @@ const JARVIS_AGENT_TOOLS = {
 };
 
 async function callGemini(newHistory,s){
+  updateJarvisStatus('Transmitting command...', 'working-fast');
   let sysPr=($('sys-prompt-inp')?.value||DEFAULT_SYS).trim();
   
   // Inject Reasoning Mode
@@ -1512,9 +1531,14 @@ async function callGemini(newHistory,s){
   const savedSid=currentId;
   let fullText='',groundingMeta=null;
 
+  const isExternalModel = !activeModel.startsWith('gemini');
+  let res = null;
+
   try{
-    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(reqBody)});
-    if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err?.error?.message||`HTTP ${res.status}`);}
+    if (!isExternalModel) {
+      res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(reqBody)});
+      if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err?.error?.message||`HTTP ${res.status}`);}
+    }
 
     removeTyping();
 
@@ -1564,35 +1588,82 @@ async function callGemini(newHistory,s){
     }
 
     // Stream tokens
-    const reader=res.body.getReader();const decoder=new TextDecoder();let buffer='';
     let pendingFunctionCall = null;
 
-    while(true){
-      const{done,value}=await reader.read();if(done)break;
-      buffer+=decoder.decode(value,{stream:true});
-      const lines=buffer.split('\n');buffer=lines.pop();
-      for(const line of lines){
-        if(!line.startsWith('data:'))continue;
-        const data=line.slice(5).trim();if(!data||data==='[DONE]')continue;
-        try{
-          const chunk=JSON.parse(data);
-          if(chunk.candidates?.[0]?.groundingMetadata)groundingMeta=chunk.candidates[0].groundingMetadata;
-          const parts=chunk.candidates?.[0]?.content?.parts;
-          if(parts){
-            for(const part of parts){
-              if(part.text){
-                fullText+=part.text;incTok(part.text.length);
-                if(streamBubble&&streamCursor){
-                  streamBubble.insertBefore(document.createTextNode(part.text),streamCursor);
+    if (isExternalModel) {
+      const payload = {
+        type: 'generate_text',
+        selected_model: activeModel,
+        custom_api_key: activeKey,
+        history: newHistory,
+        prompt: newHistory[newHistory.length-1]?.parts?.[0]?.text || ''
+      };
+
+      await new Promise((resolve, reject) => {
+        let streamTimeout = setTimeout(() => reject(new Error('Backend timeout')), 30000);
+        
+        const streamHandler = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.status === 'stream_chunk') {
+              clearTimeout(streamTimeout);
+              streamTimeout = setTimeout(() => reject(new Error('Stream timeout')), 30000);
+              
+              if (data.output) {
+                fullText += data.output;
+                incTok(data.output.length);
+                if(streamBubble && streamCursor){
+                  streamBubble.insertBefore(document.createTextNode(data.output), streamCursor);
                   if(msgEl&&msgEl.scrollHeight-msgEl.scrollTop-msgEl.clientHeight<140)msgEl.scrollTop=msgEl.scrollHeight;
                 }
               }
-              if(part.functionCall){
-                pendingFunctionCall = part.functionCall;
+            } else if (data.status === 'stream_end' || data.status === 'success') {
+              ws.removeEventListener('message', streamHandler);
+              clearTimeout(streamTimeout);
+              resolve();
+            } else if (data.status === 'error') {
+              ws.removeEventListener('message', streamHandler);
+              clearTimeout(streamTimeout);
+              reject(new Error(data.message));
+            }
+          } catch(e) {}
+        };
+        ws.addEventListener('message', streamHandler);
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(payload));
+        } else {
+          reject(new Error('WebSocket not connected'));
+        }
+      });
+    } else {
+      const reader=res.body.getReader();const decoder=new TextDecoder();let buffer='';
+      while(true){
+        const{done,value}=await reader.read();if(done)break;
+        buffer+=decoder.decode(value,{stream:true});
+        const lines=buffer.split('\n');buffer=lines.pop();
+        for(const line of lines){
+          if(!line.startsWith('data:'))continue;
+          const data=line.slice(5).trim();if(!data||data==='[DONE]')continue;
+          try{
+            const chunk=JSON.parse(data);
+            if(chunk.candidates?.[0]?.groundingMetadata)groundingMeta=chunk.candidates[0].groundingMetadata;
+            const parts=chunk.candidates?.[0]?.content?.parts;
+            if(parts){
+              for(const part of parts){
+                if(part.text){
+                  fullText+=part.text;incTok(part.text.length);
+                  if(streamBubble&&streamCursor){
+                    streamBubble.insertBefore(document.createTextNode(part.text),streamCursor);
+                    if(msgEl&&msgEl.scrollHeight-msgEl.scrollTop-msgEl.clientHeight<140)msgEl.scrollTop=msgEl.scrollHeight;
+                  }
+                }
+                if(part.functionCall){
+                  pendingFunctionCall = part.functionCall;
+                }
               }
             }
-          }
-        }catch{}
+          }catch{}
+        }
       }
     }
 
@@ -1716,6 +1787,7 @@ async function callGemini(newHistory,s){
     }
 
   }catch(err){
+    updateJarvisStatus('Error encountered', 'error-state');
     removeTyping();
     const fr=document.querySelector(`.msg-row[data-msg-id="${aiId}"]`);if(fr)fr.remove();
     streamBubble=null;streamCursor=null;
@@ -1726,6 +1798,7 @@ async function callGemini(newHistory,s){
   }
 
   hideTB();const ia2=$('input-area');if(ia2)ia2.classList.remove('streaming');isStreaming=false;
+  updateJarvisStatus('JARVIS AI', 'idle');
 }
 
 /* ══════════════════════════════════════════════════
@@ -1774,9 +1847,11 @@ async function streamPane(pane,txt){
 ══════════════════════════════════════════════════ */
 function tryWS(){
   try{
+    updateJarvisStatus('Connecting to bridge...', 'working-slow');
     ws=new WebSocket(WS_URL);
     ws.onopen=()=>{
       wsConnected=true;
+      updateJarvisStatus('JARVIS AI', 'idle');
       const l=$('ws-led'),t=$('ws-txt');
       if(l)l.classList.add('on');if(t)t.textContent='Bridge connected — '+WS_URL;
       termLog('sys','✅ Bridge connected.');
@@ -1786,6 +1861,10 @@ function tryWS(){
     ws.onmessage=e=>{
       try{
         const d=JSON.parse(e.data);
+        if(d.type === 'status_update'){
+          updateJarvisStatus(d.status, d.style);
+          return;
+        }
         if(d.type === 'system_stats'){
             if(d.cpu!==undefined){
                 const b=$('stat-cpu-bar'), v=$('stat-cpu-text');

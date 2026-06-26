@@ -195,7 +195,10 @@
     <!-- CHAT -->
     <div id="view-chat" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
       <div style="margin-bottom:10px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <div><div style="font-size:10px;color:#5a8a9a;letter-spacing:2px;text-transform:uppercase;">JARVIS AI</div><div style="font-size:16px;font-weight:700;color:var(--ac);letter-spacing:2px;">ONLINE</div></div>
+        <div class="msg-header" style="display:flex;align-items:center;gap:10px;">
+            <span id="ai-status-dot" class="ai-core-dot idle"></span>
+            <span id="ai-status-text" style="font-size:16px;font-weight:700;color:var(--ac);letter-spacing:2px;text-transform:uppercase;">JARVIS AI</span>
+        </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:6px;background:#0a1828;padding:4px 8px;border-radius:6px;border:1px solid #0ff2cc22;">
             <span style="font-size:9px;color:#5a8a9a;text-transform:uppercase;">Personality</span>
@@ -263,7 +266,7 @@
               <button id="voice-btn" class="icon-btn" onclick="toggleVoice()" title="Voice"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
               <textarea id="msg-inp" placeholder="Message JARVIS..." rows="1" onkeydown="handleKey(event)" oninput="autoResize(this);updateCharBar(this)"></textarea>
               <div class="input-model-wrap">
-                <select id="inline-model-sel" class="c-sel" style="margin-bottom:0;" onchange="changeModel(this.value)"></select>
+                <select id="input-model-sel" class="c-sel" style="margin-bottom:0;" onchange="changeModel(this.value)"></select>
                 <button id="opt-btn" class="icon-btn" onclick="optimizePrompt()" title="Optimize Prompt"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></button>
                 <button id="tts-btn" class="icon-btn" onclick="toggleTTS()" title="Voice readback"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></button>
                 <button id="send-btn" onclick="sendMsg()"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
@@ -445,28 +448,13 @@
         <select id="settings-model-sel" class="c-sel" onchange="changeModel(this.value)"></select>
         <div class="tog-row"><span class="tog-lbl">⚡ ENABLE LIVE WEB SEARCH GROUNDING</span><label class="tog-sw"><input type="checkbox" id="search-tog" onchange="saveSettings()"/><span class="tog-track"></span></label></div>
         <div class="s-note" style="margin-bottom:12px;">Appends live Google Search to ground responses.</div>
-        <button class="c-btn" onclick="saveApiKey()">Save API Key</button>
-      </div>
-      <div class="panel-card">
-        <div class="s-sect">Model &amp; Key Override</div>
-        <div class="s-lbl" style="margin-bottom:6px;">Select AI Model</div>
-        <select id="model-select" class="settings-model-sel" onchange="onModelSelectChange()">
-          <option value="gemini-2.5-flash">Gemini 2.5 Flash (Default — Free)</option>
-          <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
-          <option value="gpt-4o">GPT-4o (Requires Custom Key)</option>
-          <option value="claude-3-5-sonnet">Claude 3.5 Sonnet (Requires Custom Key)</option>
-          <option value="openrouter/free">OpenRouter Auto (Free)</option>
-        </select>
-        <div class="model-badge-tag" id="active-model-tag">
-          <svg width="8" height="8" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
-          <span id="active-model-label">Gemini 2.5 Flash</span>
-        </div>
         <div class="s-lbl" style="margin-top:14px;margin-bottom:6px;">Custom API Key <span style="color:rgba(255,255,255,0.35);font-weight:400;text-transform:none;letter-spacing:0;">(Optional)</span></div>
         <input type="password" id="user-api-key" class="settings-key-field"
                placeholder="Paste your OpenAI / Anthropic / Gemini key here"
                oninput="onCustomKeyInput(this.value)"/>
         <div class="key-required-tag" id="key-required-tag">⚠️ Custom key required for this model</div>
-        <div class="s-note" style="margin-top:8px;">Overrides the default Gemini key for the selected model. Stored in memory only — not saved to disk.</div>
+        <div class="s-note" style="margin-top:8px;margin-bottom:12px;">Overrides the default Gemini key for the selected model. Stored in memory only — not saved to disk.</div>
+        <button class="c-btn" onclick="saveApiKey()">Save API Key</button>
       </div>
       <div class="panel-card">
         <div class="s-sect">Theme</div>
